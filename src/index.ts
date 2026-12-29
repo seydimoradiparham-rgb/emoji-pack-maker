@@ -616,7 +616,7 @@ export class UserSession extends DurableObject<Env> {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
       const draft = await this.storage.get<{ text: string; entities?: Array<{ type: string; offset: number; length: number; custom_emoji_id?: string }>; buttons: Array<{ text: string; url: string; icon_custom_emoji_id?: string; style?: string }> }>("channelDraft");
       if (!draft) { await this.send(userId, "پیش‌نویسی وجود ندارد. ابتدا /post را بفرست."); return; }
-      const previewPrefix = "🔎 پیش‌نمایش پست کانال\\n(ایموجی‌های سفارشی در کانال با نسخه معمولی نمایش داده می‌شوند.)\\n\\n";
+      const previewPrefix = "🔎 پیش‌نمایش پست کانال\n(ایموجی‌های سفارشی در کانال با نسخه معمولی نمایش داده می‌شوند.)\n\n";
       const previewText = previewPrefix + draft.text;
       const previewEntities = (draft.entities ?? [])
         .filter((entity) => entity.type === "custom_emoji" && Number.isInteger(entity.offset) && Number.isInteger(entity.length) && entity.offset >= 0 && entity.length > 0 && entity.offset + entity.length <= draft.text.length && !!entity.custom_emoji_id)
@@ -639,7 +639,7 @@ export class UserSession extends DurableObject<Env> {
       } catch (previewError) {
         // A stale/unsupported custom emoji ID must never make /preview look frozen.
         // Retry with ordinary Unicode text and buttons, which are safe in private chats.
-        await this.send(userId, "🔎 پیش‌نمایش پست کانال\\n(نسخه ساده؛ یک ایموجی سفارشی در پیش‌نمایش قابل نمایش نبود.)\\n\\n" + draft.text);
+        await this.send(userId, "🔎 پیش‌نمایش پست کانال\n(نسخه ساده؛ یک ایموجی سفارشی در پیش‌نمایش قابل نمایش نبود.)\n\n" + draft.text);
         if (draft.buttons.length) {
           await telegram(this.env.BOT_TOKEN, "sendMessage", {
             chat_id: userId,
