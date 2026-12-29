@@ -163,7 +163,7 @@ export class UserSession extends DurableObject<Env> {
           flow.step = "button_label";
           await this.storage.put("postFlow",flow);
           await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id});
-          await this.send(userId,"مرحله ۳ از ۴ — عنوان دکمه را بفرست. می‌توانی ایموجی پریمیوم را مستقیم داخل عنوان قرار بدهی.");
+          await this.send(userId,"مرحله ۳ از ۴ — عنوان دکمه را بفرست. ایموجی را هم می‌توانی مستقیم از پنل ایموجی انتخاب کنی؛ در کانال نسخه معمولی ایموجی کنار عنوان نمایش داده می‌شود.");
           return;
         }
         if (flowAction === "add") {
@@ -562,7 +562,7 @@ export class UserSession extends DurableObject<Env> {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
       await this.storage.delete("editorState");
       await this.storage.put("postFlow",{step:"text",text:"",entities:[],buttons:[]});
-      await this.send(userId,"مرحله ۱ از ۴ — متن پست را بفرست. می‌توانی ایموجی‌های پریمیوم را مستقیم داخل متن قرار بدهی.");
+      await this.send(userId,"مرحله ۱ از ۴ — متن پست را بفرست. می‌توانی ایموجی‌های پریمیوم را مستقیم داخل متن قرار بدهی؛ در کانال، نسخه معمولی همان ایموجی نمایش داده می‌شود.");
       return;
     }
 
@@ -618,7 +618,7 @@ export class UserSession extends DurableObject<Env> {
       if (!draft) { await this.send(userId, "پیش‌نویسی وجود ندارد. ابتدا /post را بفرست."); return; }
       await telegram(this.env.BOT_TOKEN, "sendMessage", {
         chat_id: userId,
-        text: "🔎 پیش‌نمایش پست کانال\n\n" + draft.text,
+        text: "🔎 پیش‌نمایش پست کانال\n(ایموجی‌های سفارشی در کانال با نسخه معمولی نمایش داده می‌شوند.)\n\n" + draft.text,
         ...(draft.entities?.length ? { entities: draft.entities.map((entity) => ({...entity, offset: entity.offset + "🔎 پیش‌نمایش پست کانال\n\n".length})) } : {}),
         ...(draft.buttons.length ? { reply_markup: { inline_keyboard: draft.buttons.map((button) => [{ text: button.text, url: button.url, ...(button.icon_custom_emoji_id ? { icon_custom_emoji_id: button.icon_custom_emoji_id } : {}), ...(button.style ? { style: button.style } : {}) }]) } } : {}),
       });
@@ -643,7 +643,7 @@ export class UserSession extends DurableObject<Env> {
       const { config } = await response.json() as { config: Record<string, unknown> };
       const channel = config.channel;
       if (!draft || typeof channel !== "string") {
-        await this.send(userId, "اول کانال را با /channel @YourChannel و پیش‌نویس را با /post تنظیم کن.");
+        await this.send(userId, "اول کانال را با /choosechannel انتخاب کن و سپس با /post پیش‌نویس بساز.");
         return;
       }
       try {
@@ -657,7 +657,7 @@ export class UserSession extends DurableObject<Env> {
           ...(draft.buttons.length ? { reply_markup: { inline_keyboard: draft.buttons.map((button) => [{ text: (button.fallbackEmoji ?? "") + button.text, url: button.url, ...(button.style ? { style: button.style } : {}) }]) } } : {}),
         });
         await this.storage.delete("channelDraft");
-        await this.send(userId, "🟢 پست با هویت کانال منتشر شد.");
+        await this.send(userId, "🟢 پست در کانال انتخاب‌شده منتشر شد.\n\nنکته: Bot API امکان انتخاب هویت فرستنده به‌عنوان خود کانال را نمی‌دهد؛ ممکن است تلگرام نام بات را به‌عنوان فرستنده یا منبع نمایش دهد.");
       } catch (error) {
         await this.send(userId, "🔴 انتشار ناموفق بود. مطمئن شو بات در کانال مدیر و مجوز ارسال پست دارد. خطا: " + (error instanceof Error ? error.message : "unknown"));
       }
