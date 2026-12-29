@@ -29,6 +29,7 @@ export type TelegramMessage = {
   text?: string;
   document?: TelegramDocument;
   sticker?: TelegramSticker;
+  chat_shared?: { request_id: number; chat_id: number; title?: string; username?: string };
 };
 export type TelegramUpdate = {
   update_id: number;
