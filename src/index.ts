@@ -162,7 +162,7 @@ export class UserSession extends DurableObject<Env> {
         }
         const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
         await access.fetch("https://access.internal/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorId: userId, patch: { channel: String(shared.chat_id), channel_title: shared.title ?? shared.username ?? String(shared.chat_id) } }) });
-        await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "🟢 کانال انتخاب و تأیید شد: " + (shared.title ?? shared.username ?? shared.chat_id) + "\\nحالا با /post متن پست را بساز." });
+        await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "🟢 کانال انتخاب و تأیید شد: " + (shared.title ?? shared.username ?? shared.chat_id) + "\nحالا با /post متن پست را بساز." });
       } catch {
         await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "🔴 بررسی کانال ناموفق بود. مطمئن شو بات مدیر کانال است و دوباره تلاش کن." });
       }
@@ -281,7 +281,7 @@ export class UserSession extends DurableObject<Env> {
       const [label, link, emojiId, styleValue] = parts;
       const style = styleValue || undefined;
       const draft = await this.storage.get<{ text: string; buttons: Array<{ text: string; url: string; icon_custom_emoji_id?: string; style?: string }> }>("channelDraft");
-      if (!draft || parts.length < 2 || !label || label.length > 64 || !link || !/^https:\/\//i.test(link) || link.length > 2048 ||
+      if (!draft || draft.buttons.length >= 8 || parts.length < 2 || !label || label.length > 64 || !link || !/^https:\/\//i.test(link) || link.length > 2048 ||
           (emojiId && !/^\d{5,30}$/.test(emojiId)) ||
           (style && !["primary", "success", "danger"].includes(style))) {
         await this.send(userId, "فرمت: /button عنوان | https://example.com | CUSTOM_EMOJI_ID اختیاری | primary/success/danger اختیاری");
@@ -290,6 +290,18 @@ export class UserSession extends DurableObject<Env> {
       draft.buttons.push({ text: label, url: link, ...(emojiId ? { icon_custom_emoji_id: emojiId } : {}), ...(style ? { style } : {}) });
       await this.storage.put("channelDraft", draft);
       await this.send(userId, "🟢 دکمه اضافه شد. تعداد دکمه‌ها: " + draft.buttons.length + "\nبرای انتشار /publish را بزن.");
+      return;
+    }
+
+    if (command === "/draft") {
+      if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
+      const draft = await this.storage.get<{ text: string; buttons: Array<{ text: string; url: string }> }>("channelDraft");
+      const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+      const response = await access.fetch("https://access.internal/config");
+      const { config } = await response.json() as { config: Record<string, unknown> };
+      const channel = typeof config.channel_title === "string" ? config.channel_title : (typeof config.channel === "string" ? config.channel : "انتخاب نشده");
+      if (!draft) { await this.send(userId, "📋 وضعیت انتشار\nکانال: " + channel + "\nپیش‌نویس فعالی وجود ندارد.\nبرای ساخت: /post متن"); return; }
+      await this.send(userId, "📋 وضعیت انتشار\nکانال: " + channel + "\nمتن: " + draft.text.length + " کاراکتر\nدکمه‌ها: " + draft.buttons.length + "/8\nبرای مشاهده: /preview");
       return;
     }
 
@@ -343,7 +355,7 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/admin") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
-      await this.send(userId, "⚙️ پنل مدیریت\n\n👥 دسترسی کاربران\n/allow 123456789 — افزودن کاربر\n/deny 123456789 — حذف کاربر\n/users — فهرست کاربران\n\n✍️ محتوا و ایموجی\n/settext welcome|متن — ویرایش متن خوش‌آمدگویی\n/setemoji welcome|ID — ایموجی خوش‌آمد\n/setemoji menu_newpack|ID — ایموجی دکمه منو\n\n📣 انتشار کانال\n/choosechannel — انتخاب کانال از فهرست\n/channel @name — انتخاب دستی کانال\n/post متن — ساخت پیش‌نویس\n/button عنوان | URL | EmojiID | style — افزودن دکمه\n/preview — پیش‌نمایش پست\n/clearbuttons — پاک‌کردن دکمه‌ها\n/publish — انتشار پست\n\nشناسه مالک: " + OWNER_ID);
+      await this.send(userId, "⚙️ پنل مدیریت\n\n👥 دسترسی کاربران\n/allow 123456789 — افزودن کاربر\n/deny 123456789 — حذف کاربر\n/users — فهرست کاربران\n\n✍️ محتوا و ایموجی\n/settext welcome|متن — ویرایش متن خوش‌آمدگویی\n/setemoji welcome|ID — ایموجی خوش‌آمد\n/setemoji menu_newpack|ID — ایموجی دکمه منو\n\n📣 انتشار کانال\n/choosechannel — انتخاب کانال از فهرست\n/channel @name — انتخاب دستی کانال\n/post متن — ساخت پیش‌نویس\n/button عنوان | URL | EmojiID | style — افزودن دکمه\n/draft — وضعیت کانال و پیش‌نویس\n/preview — پیش‌نمایش پست\n/clearbuttons — پاک‌کردن دکمه‌ها\n/publish — انتشار پست\n\nشناسه مالک: " + OWNER_ID);
       return;
     }
 
