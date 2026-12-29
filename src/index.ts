@@ -11,6 +11,42 @@ export default {
       return Response.json({ ok: true, service: "emoji-pack-maker" });
     }
 
+    // One-time setup page: the webhook secret is submitted in the HTTPS POST
+    // body, never placed in the URL or browser history.
+    if (request.method === "GET" && url.pathname === "/setup") {
+      return new Response(`<!doctype html>
+<html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Emoji Pack Maker setup</title>
+<style>body{font:16px system-ui;max-width:480px;margin:40px auto;padding:0 18px}input,button{box-sizing:border-box;width:100%;padding:13px;margin:8px 0}#result{white-space:pre-wrap}</style>
+<h2>Connect Telegram webhook</h2>
+<p>Enter the WEBHOOK_SECRET saved in Cloudflare. It will be sent securely in the request body and will not be stored by this page.</p>
+<form id="f"><input id="s" type="password" autocomplete="off" placeholder="WEBHOOK_SECRET" required><button>Connect bot</button></form>
+<p id="result"></p>
+<script>
+document.getElementById('f').addEventListener('submit',async e=>{e.preventDefault();const out=document.getElementById('result');out.textContent='Connecting…';try{const r=await fetch('/setup',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({secret:document.getElementById('s').value})});const j=await r.json();out.textContent=j.ok?'Webhook connected successfully. You can close this page.':(j.error||'Setup failed');if(j.ok){document.getElementById('s').value='';}}catch(_){out.textContent='Network error. Please try again.';}});
+</script></html>`, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    }
+
+    if (request.method === "POST" && url.pathname === "/setup") {
+      if (!env.BOT_TOKEN || !env.WEBHOOK_SECRET) {
+        return Response.json({ ok: false, error: "Worker secrets are not configured" }, { status: 503 });
+      }
+      try {
+        const body = await request.json() as { secret?: unknown };
+        if (typeof body.secret !== "string" || body.secret !== env.WEBHOOK_SECRET) {
+          return Response.json({ ok: false, error: "Secret did not match" }, { status: 401 });
+        }
+        await telegram<boolean>(env.BOT_TOKEN, "setWebhook", {
+          url: `${url.origin}/webhook`,
+          secret_token: env.WEBHOOK_SECRET,
+          allowed_updates: ["message", "edited_message"],
+        });
+        return Response.json({ ok: true });
+      } catch {
+        return Response.json({ ok: false, error: "Telegram webhook setup failed. Check the bot token and try again." }, { status: 502 });
+      }
+    }
+
     if (request.method !== "POST" || url.pathname !== "/webhook") {
       return new Response("Not found", { status: 404 });
     }
