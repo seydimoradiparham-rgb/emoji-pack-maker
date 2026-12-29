@@ -1,7 +1,7 @@
 export type Env = {
   BOT_TOKEN: string;
   WEBHOOK_SECRET: string;
-  SESSIONS: DurableObjectNamespace<UserSession>;
+  SESSIONS: DurableObjectNamespace;
 };
 
 export type TelegramUser = { id: number; username?: string; first_name?: string };
