@@ -616,12 +616,38 @@ export class UserSession extends DurableObject<Env> {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
       const draft = await this.storage.get<{ text: string; entities?: Array<{ type: string; offset: number; length: number; custom_emoji_id?: string }>; buttons: Array<{ text: string; url: string; icon_custom_emoji_id?: string; style?: string }> }>("channelDraft");
       if (!draft) { await this.send(userId, "پیش‌نویسی وجود ندارد. ابتدا /post را بفرست."); return; }
-      await telegram(this.env.BOT_TOKEN, "sendMessage", {
-        chat_id: userId,
-        text: "🔎 پیش‌نمایش پست کانال\n(ایموجی‌های سفارشی در کانال با نسخه معمولی نمایش داده می‌شوند.)\n\n" + draft.text,
-        ...(draft.entities?.length ? { entities: draft.entities.map((entity) => ({...entity, offset: entity.offset + "🔎 پیش‌نمایش پست کانال\n\n".length})) } : {}),
-        ...(draft.buttons.length ? { reply_markup: { inline_keyboard: draft.buttons.map((button) => [{ text: button.text, url: button.url, ...(button.icon_custom_emoji_id ? { icon_custom_emoji_id: button.icon_custom_emoji_id } : {}), ...(button.style ? { style: button.style } : {}) }]) } } : {}),
-      });
+      const previewPrefix = "🔎 پیش‌نمایش پست کانال\\n(ایموجی‌های سفارشی در کانال با نسخه معمولی نمایش داده می‌شوند.)\\n\\n";
+      const previewText = previewPrefix + draft.text;
+      const previewEntities = (draft.entities ?? [])
+        .filter((entity) => entity.type === "custom_emoji" && Number.isInteger(entity.offset) && Number.isInteger(entity.length) && entity.offset >= 0 && entity.length > 0 && entity.offset + entity.length <= draft.text.length && !!entity.custom_emoji_id)
+        .map((entity) => ({ ...entity, offset: entity.offset + previewPrefix.length }));
+      const previewKeyboard = draft.buttons.length ? {
+        inline_keyboard: draft.buttons.map((button) => [{
+          text: (button.fallbackEmoji ?? "") + button.text,
+          url: button.url,
+          ...(button.icon_custom_emoji_id ? { icon_custom_emoji_id: button.icon_custom_emoji_id } : {}),
+          ...(button.style ? { style: button.style } : {}),
+        }]),
+      } : undefined;
+      try {
+        await telegram(this.env.BOT_TOKEN, "sendMessage", {
+          chat_id: userId,
+          text: previewText,
+          ...(previewEntities.length ? { entities: previewEntities } : {}),
+          ...(previewKeyboard ? { reply_markup: previewKeyboard } : {}),
+        });
+      } catch (previewError) {
+        // A stale/unsupported custom emoji ID must never make /preview look frozen.
+        // Retry with ordinary Unicode text and buttons, which are safe in private chats.
+        await this.send(userId, "🔎 پیش‌نمایش پست کانال\\n(نسخه ساده؛ یک ایموجی سفارشی در پیش‌نمایش قابل نمایش نبود.)\\n\\n" + draft.text);
+        if (draft.buttons.length) {
+          await telegram(this.env.BOT_TOKEN, "sendMessage", {
+            chat_id: userId,
+            text: "دکمه‌های پیش‌نمایش:",
+            reply_markup: { inline_keyboard: draft.buttons.map((button) => [{ text: (button.fallbackEmoji ?? "") + button.text, url: button.url, ...(button.style ? { style: button.style } : {}) }]) },
+          }).catch(() => undefined);
+        }
+      }
       return;
     }
 
