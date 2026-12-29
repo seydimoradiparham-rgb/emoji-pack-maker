@@ -487,6 +487,7 @@ export class UserSession extends DurableObject<Env> {
       const { config } = await response.json() as { config: Record<string, unknown> };
       const welcome = typeof config.text_welcome === "string" ? config.text_welcome : "✨ به Emoji Pack Maker خوش اومدی!\n\nبرای ساخت پک /newpack رو بزن.\nحداقل ۱ و حداکثر ۲۰۰ فایل TGS پشتیبانی می‌شه.";
       const emojiId = typeof config.emoji_welcome === "string" ? config.emoji_welcome : undefined;
+      const welcomeEntities = Array.isArray(config.entities_welcome) ? config.entities_welcome.filter((entity): entity is {type:string;offset:number;length:number;custom_emoji_id:string} => !!entity && typeof entity === "object" && (entity as any).type === "custom_emoji" && Number.isInteger((entity as any).offset) && Number.isInteger((entity as any).length) && typeof (entity as any).custom_emoji_id === "string") : [];
       const menuButton = (fallback: string, key: string, defaultStyle: string) => ({
         text: typeof config["menu_text_" + key] === "string" && config["menu_text_" + key] ? config["menu_text_" + key] : fallback,
         style: typeof config["menu_style_" + key] === "string" ? config["menu_style_" + key] : defaultStyle,
@@ -500,7 +501,7 @@ export class UserSession extends DurableObject<Env> {
       await telegram(this.env.BOT_TOKEN, "sendMessage", {
         chat_id: userId,
         text: welcome,
-        ...(emojiId && welcome.startsWith("✨") ? { entities: [{ type: "custom_emoji", offset: 0, length: 1, custom_emoji_id: emojiId }] } : {}),
+        ...(welcomeEntities.length ? { entities: welcomeEntities } : (emojiId && welcome.startsWith("✨") ? { entities: [{ type: "custom_emoji", offset: 0, length: 1, custom_emoji_id: emojiId }] } : {})),
         reply_markup: { keyboard, resize_keyboard: true, is_persistent: true },
       });
       return;
