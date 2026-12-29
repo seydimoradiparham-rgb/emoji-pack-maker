@@ -232,7 +232,7 @@ export class UserSession extends DurableObject<Env> {
         }
         draft.text = postText;
         draft.entities = customEntities.filter((entity) => entity.offset < postText.length && entity.offset + entity.length <= postText.length);
-        draft.buttons = nextButtons;
+        if (markerIndex >= 0) draft.buttons = nextButtons;
         await this.storage.put("channelDraft",draft);
       } else {
         const menu = editorState.field.startsWith("menu_"); const key = editorState.target; const patch:Record<string,unknown>={};
