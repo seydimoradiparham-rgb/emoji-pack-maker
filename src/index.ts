@@ -116,6 +116,10 @@ export class UserSession extends DurableObject<Env> {
         await this.send(userId, "یک پک در حال ساخته. لطفاً تا پایان پردازش صبر کن.");
         return;
       }
+      if (current?.state === "collecting" || current?.state === "awaiting_title") {
+        await this.send(userId, "یک عملیات ساخت پک از قبل بازه. برای شروع دوباره اول /cancel رو بفرست تا فایل‌های فعلی پاک بشن.");
+        return;
+      }
       await this.storage.put("session", { state: "awaiting_title" } satisfies Session);
       await this.send(userId, "اسم پک رو بفرست. عنوان باید بین ۱ تا ۶۴ کاراکتر باشه.");
       return;
