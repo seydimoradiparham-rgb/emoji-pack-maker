@@ -1,11 +1,11 @@
 import type { TelegramMessage } from "./types.ts";
 
 export function cleanCommand(text: string): string {
-  return text.trim().split(/\\s+/, 1)[0].split("@", 1)[0].toLowerCase();
+  return text.trim().split(/\s+/, 1)[0].split("@", 1)[0].toLowerCase();
 }
 
 export function safeTitle(value: string): string | null {
-  const title = value.trim().replace(/\\s+/g, " ");
+  const title = value.trim().replace(/\s+/g, " ");
   return title.length >= 1 && title.length <= 64 ? title : null;
 }
 
