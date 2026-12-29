@@ -419,7 +419,7 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/admin") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
-      await this.send(userId, "⚙️ پنل مدیریت\n\n👥 دسترسی کاربران\n/allow 123456789 — افزودن کاربر\n/deny 123456789 — حذف کاربر\n/users — فهرست کاربران\n\n✍️ محتوا و ایموجی\n/editmessage welcome | متن | EmojiID — ویرایش متن و ایموجی باهم\n/editmenu newpack | عنوان | EmojiID | style — متن، ایموجی و رنگ دکمه باهم\n\n📣 انتشار کانال\n/choosechannel — انتخاب کانال از فهرست\n/channel @name — انتخاب دستی کانال\n/post متن — ساخت پیش‌نویس\n/button عنوان | URL | EmojiID | style — دکمه پست با ایموجی و رنگ\n/draft — وضعیت کانال و پیش‌نویس\n/preview — پیش‌نمایش پست\n/clearbuttons — پاک‌کردن دکمه‌ها\n/publish — انتشار پست\n\nشناسه مالک: " + OWNER_ID);
+      await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "⚙️ پنل مدیریت\\n\\nاز دکمه‌های زیر برای مدیریت و ویرایش استفاده کن.\\n\\n👥 دسترسی کاربران\\n/allow 123456789 — افزودن کاربر\\n/deny 123456789 — حذف کاربر\\n/users — فهرست کاربران\\n\\n✍️ ویرایش محتوا و ایموجی\\nبرای ویرایش تعاملی، دکمه «ویرایشگر حرفه‌ای» را بزن.\\n\\n📣 انتشار کانال\\n/choosechannel — انتخاب کانال از فهرست\\n/channel @name — انتخاب دستی کانال\\n/post متن — ساخت پیش‌نویس\\n/button عنوان | URL | EmojiID | style — دکمه پست با ایموجی و رنگ\\n/draft — وضعیت کانال و پیش‌نویس\\n/preview — پیش‌نمایش پست\\n/clearbuttons — پاک‌کردن دکمه‌ها\\n/publish — انتشار پست\\n\\nشناسه مالک: " + OWNER_ID, reply_markup: { inline_keyboard: [[{ text: "🧩 باز کردن ویرایشگر حرفه‌ای", callback_data: "editor:home" }]] } });
       return;
     }
 
