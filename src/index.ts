@@ -508,7 +508,7 @@ export class UserSession extends DurableObject<Env> {
         label = label.slice(0, offset) + label.slice(offset + entity.length);
       }
       label = label.trim();
-      emojiId = emojiId || labelEntities[0]?.custom_emoji_id;
+      emojiId = emojiId || labelEntities[0]?.custom_emoji_id || "";
       const draft = await this.storage.get<{ text: string; entities?: Array<{ type: string; offset: number; length: number; custom_emoji_id?: string }>; buttons: Array<{ text: string; url: string; icon_custom_emoji_id?: string; style?: string }> }>("channelDraft");
       if (!draft || draft.buttons.length >= 8 || parts.length < 2 || !label || label.length > 64 || !link || !/^https:\/\//i.test(link) || link.length > 2048 ||
           (emojiId && !/^\d{5,30}$/.test(emojiId)) ||
