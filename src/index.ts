@@ -357,7 +357,17 @@ export class UserSession extends DurableObject<Env> {
       } else {
         const menu = editorState.field.startsWith("menu_"); const key = editorState.target; const patch:Record<string,unknown>={};
         if (editorState.field === "message_text") { patch["text_"+key] = rawText.slice(0,3500); patch["entities_"+key] = customEntities; }
-        if (editorState.field === "menu_label") { patch["menu_text_"+key] = rawText.slice(0,64); patch["emoji_menu_"+key] = customEntities[0]?.custom_emoji_id ?? ""; }
+        if (editorState.field === "menu_label") {
+          // A premium emoji used as the button icon must not also remain as
+          // its ordinary Unicode fallback inside the button label.
+          let menuLabel = rawText;
+          for (const entity of [...customEntities].sort((a,b) => b.offset - a.offset)) {
+            menuLabel = menuLabel.slice(0, entity.offset) + menuLabel.slice(entity.offset + entity.length);
+          }
+          menuLabel = menuLabel.trim();
+          patch["menu_text_"+key] = menuLabel.slice(0,64);
+          patch["emoji_menu_"+key] = customEntities[0]?.custom_emoji_id ?? "";
+        }
         if (editorState.field === "menu_style") { if (!["primary","success","danger"].includes(text)) { await this.send(userId,"رنگ معتبر نیست؛ primary یا success یا danger را بفرست."); return; } patch["menu_style_"+key] = text; }
         if (Object.keys(patch).length) { const access=this.env.ACCESS.get(this.env.ACCESS.idFromName("global")); await access.fetch("https://access.internal/config",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({actorId:userId,patch})}); }
       }
