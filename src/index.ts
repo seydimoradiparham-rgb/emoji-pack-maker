@@ -193,7 +193,7 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/texts") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
-      await this.send(userId, "✍️ کلیدهای متن قابل ویرایش:\\n• welcome\\n• ask_title\\n• invalid_title\\n• collecting\\n• idle_prompt\\n\\nنمونه:\\n/settext ask_title|متن دلخواه");
+      await this.send(userId, "✍️ کلیدهای متن قابل ویرایش:\n• welcome\n• ask_title\n• invalid_title\n• collecting\n• idle_prompt\n\nنمونه:\n/settext ask_title|متن دلخواه");
       return;
     }
 
