@@ -225,7 +225,7 @@ export class UserSession extends DurableObject<Env> {
         }
         const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
         await access.fetch("https://access.internal/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorId: userId, patch: { channel: String(shared.chat_id), channel_title: shared.title ?? shared.username ?? String(shared.chat_id) } }) });
-        await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "🟢 کانال انتخاب و تأیید شد: " + (shared.title ?? shared.username ?? shared.chat_id) + "\nحالا با /post متن پست را بساز." });
+        await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "🟢 کانال انتخاب و تأیید شد: " + (shared.title ?? shared.username ?? shared.chat_id) + "\nحالا با دستور /post ساخت پست مرحله‌ای را شروع کن." });
       } catch {
         await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "🔴 بررسی کانال ناموفق بود. مطمئن شو بات مدیر کانال است و دوباره تلاش کن." });
       }
@@ -464,7 +464,7 @@ export class UserSession extends DurableObject<Env> {
       const response = await access.fetch("https://access.internal/config");
       const { config } = await response.json() as { config: Record<string, unknown> };
       const channel = typeof config.channel_title === "string" ? config.channel_title : (typeof config.channel === "string" ? config.channel : "انتخاب نشده");
-      if (!draft) { await this.send(userId, "📋 وضعیت انتشار\nکانال: " + channel + "\nپیش‌نویس فعالی وجود ندارد.\nبرای ساخت: /post متن"); return; }
+      if (!draft) { await this.send(userId, "📋 وضعیت انتشار\nکانال: " + channel + "\nپیش‌نویس فعالی وجود ندارد.\nبرای ساخت: /post"); return; }
       await this.send(userId, "📋 وضعیت انتشار\nکانال: " + channel + "\nمتن: " + draft.text.length + " کاراکتر\nدکمه‌ها: " + draft.buttons.length + "/8\nبرای مشاهده: /preview");
       return;
     }
@@ -532,7 +532,7 @@ export class UserSession extends DurableObject<Env> {
         "📣 انتشار کانال",
         "/choosechannel — انتخاب کانال از فهرست",
         "/channel @name — انتخاب دستی کانال",
-        "/post متن — ساخت پیش‌نویس",
+        "/post — ساخت پست مرحله‌ای",
         "/button عنوان | URL | EmojiID | style — دکمه پست با ایموجی و رنگ",
         "/draft — وضعیت کانال و پیش‌نویس",
         "/preview — پیش‌نمایش پست",
