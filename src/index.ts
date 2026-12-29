@@ -614,7 +614,7 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/preview") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
-      const draft = await this.storage.get<{ text: string; entities?: Array<{ type: string; offset: number; length: number; custom_emoji_id?: string }>; buttons: Array<{ text: string; url: string; icon_custom_emoji_id?: string; style?: string }> }>("channelDraft");
+      const draft = await this.storage.get<{ text: string; entities?: Array<{ type: string; offset: number; length: number; custom_emoji_id?: string }>; buttons: Array<{ text: string; url: string; icon_custom_emoji_id?: string; style?: string; fallbackEmoji?: string }> }>("channelDraft");
       if (!draft) { await this.send(userId, "پیش‌نویسی وجود ندارد. ابتدا /post را بفرست."); return; }
       const previewPrefix = "🔎 پیش‌نمایش پست کانال\n(ایموجی‌های سفارشی در کانال با نسخه معمولی نمایش داده می‌شوند.)\n\n";
       const previewText = previewPrefix + draft.text;
