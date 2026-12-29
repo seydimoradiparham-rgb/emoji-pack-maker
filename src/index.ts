@@ -234,26 +234,52 @@ export class UserSession extends DurableObject<Env> {
     const rawText = message.text ?? "";
     const text = rawText.trim();
     let command = text.startsWith("/") ? cleanCommand(text) : "";
-    // Reply-keyboard labels are editable, so route their visible text to the
-    // corresponding command before an active editor can consume it as input.
-    if (text && !command) {
+    // Route reply-keyboard taps before any pending editor or wizard can
+    // consume the label as ordinary text. Telegram sends button labels as text.
+    if (text && !command && userId === OWNER_ID) {
+      const normalizeMenuLabel = (value: string) => value
+        .normalize("NFKC")
+        .replace(/[\\p{Extended_Pictographic}\\uFE0E\\uFE0F\\u200D]/gu, "")
+        .replace(/[^\\p{L}\\p{N}]+/gu, "")
+        .toLocaleLowerCase("fa");
+      const aliases: Record<string, string[]> = {
+        newpack: ["ساخت پک جدید", "ساخت پک", "پک جدید"],
+        status: ["وضعیت"],
+        cancel: ["لغو", "لغو عملیات"],
+        admin: ["مدیریت", "پنل مدیریت"],
+      };
       try {
         const menuAccess = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
         const menuResponse = await menuAccess.fetch("https://access.internal/config");
         const menuData = await menuResponse.json() as { config?: Record<string, unknown> };
+        const incoming = normalizeMenuLabel(text);
         const menuKeys = ["newpack", "status", "cancel", "admin"] as const;
         for (const key of menuKeys) {
           const configured = menuData.config?.["menu_text_" + key];
-          const fallback = "/" + key;
-          const label = typeof configured === "string" && configured.trim() ? configured.trim() : fallback;
-          if (text === label) {
-            command = fallback;
+          const candidates = [
+            "/" + key,
+            ...(typeof configured === "string" ? [configured] : []),
+            ...(aliases[key] ?? []),
+          ].map(normalizeMenuLabel).filter(Boolean);
+          if (candidates.includes(incoming)) {
+            command = "/" + key;
             await this.storage.delete("editorState");
+            await this.storage.delete("postFlow");
             break;
           }
         }
       } catch {
-        // If configuration lookup fails, leave the message untouched.
+        // Persian aliases above still protect the standard menu labels if
+        // the config service is temporarily unavailable.
+        const incoming = normalizeMenuLabel(text);
+        for (const [key, labels] of Object.entries(aliases)) {
+          if (labels.some((label) => normalizeMenuLabel(label) === incoming)) {
+            command = "/" + key;
+            await this.storage.delete("editorState");
+            await this.storage.delete("postFlow");
+            break;
+          }
+        }
       }
     }
     if (userId === OWNER_ID && command === "/editor") { await this.storage.delete("editorState"); await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"🧩 ویرایشگر حرفه‌ای\nنسخه فعلی هر بخش را می‌بینی و فقط همان قسمت را تغییر می‌دهی.",reply_markup:{inline_keyboard:[[ {text:"💬 پیام‌های بات",callback_data:"editor:messages"} ],[{text:"⌨️ دکمه‌های منو",callback_data:"editor:menus"}],[{text:"📣 پیش‌نویس پست کانال",callback_data:"editor:post"}]]}}); return; }
