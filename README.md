@@ -12,7 +12,7 @@ A modular, serverless Telegram bot that collects animated **TGS** files and crea
 4. Send `/done`.
 5. The bot validates the upload list, creates the pack, adds the remaining items in resumable steps, and returns the `t.me/addemoji/` link.
 
-Commands: `/start`, `/newpack`, `/done`, `/status`, and `/cancel`. Owner commands: `/admin`, `/allow`, `/deny`, `/users`, `/settext`, `/texts`, `/setemoji`, `/choosechannel`, `/channel`, `/post`, `/button`, `/preview`, `/clearbuttons`, and `/publish`.
+Commands: `/start`, `/newpack`, `/done`, `/status`, and `/cancel`. Owner commands: `/admin`, `/allow`, `/deny`, `/users`, `/settext`, `/texts`, `/setemoji`, `/choosechannel`, `/channel`, `/post`, `/button`, `/draft`, `/preview`, `/clearbuttons`, and `/publish`. Each draft supports up to 8 URL buttons.
 
 Owner controls include `/texts` to list editable message keys and `/settext key|message` to customize `welcome`, `ask_title`, `invalid_title`, `collecting`, and `idle_prompt`. `/setemoji key|CUSTOM_EMOJI_ID` stores premium custom emoji IDs for supported message/menu locations.\n\nFor channel publishing, make the bot an administrator with post permission, then use `/choosechannel` and pick the channel from Telegram’s native selector. You can also use `/channel @username` or a numeric channel ID. Draft a text post with `/post`, add URL buttons with `/button`, check `/preview`, and publish with `/publish`.\n\nThe bot creates the set with the first valid TGS file, then adds the remaining files one at a time with `addStickerToSet`. This avoids losing an entire initial batch if one file is invalid. Telegram currently allows up to 200 stickers in a custom emoji set. See the [official Bot API documentation](https://core.telegram.org/bots/api#stickers).
 
