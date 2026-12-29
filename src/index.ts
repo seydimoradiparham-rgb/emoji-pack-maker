@@ -42,7 +42,7 @@ document.getElementById('f').addEventListener('submit',async e=>{e.preventDefaul
         await telegram<boolean>(env.BOT_TOKEN, "setWebhook", {
           url: `${url.origin}/webhook`,
           secret_token: env.WEBHOOK_SECRET,
-          allowed_updates: ["message", "edited_message"],
+          allowed_updates: ["message", "edited_message", "callback_query"],
         });
         return Response.json({ ok: true });
       } catch {
@@ -73,7 +73,7 @@ document.getElementById('f').addEventListener('submit',async e=>{e.preventDefaul
     }
 
     const message = update.message ?? update.edited_message;
-    const userId = message?.from?.id;
+    const userId = message?.from?.id ?? update.callback_query?.from.id;
     if (!userId) return Response.json({ ok: true, ignored: true });
 
     const access = env.ACCESS.get(env.ACCESS.idFromName("global"));
@@ -147,9 +147,38 @@ export class UserSession extends DurableObject<Env> {
 
   private async handleUpdate(update: TelegramUpdate): Promise<void> {
     const message = update.message ?? update.edited_message;
+    const callback = update.callback_query;
+    const userId = message?.from?.id ?? callback?.from.id;
+    if (!userId) return;
+    if (callback) {
+      if (userId !== OWNER_ID || !callback.data?.startsWith("editor:")) { await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id, text: "این گزینه در دسترس نیست." }); return; }
+      const action = callback.data.slice(7);
+      if (action === "home") {
+        await this.storage.delete("editorState");
+        await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id });
+        await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "🧩 ویرایشگر حرفه‌ای\nاز کدام بخش می‌خواهی شروع کنی؟", reply_markup: { inline_keyboard: [[{ text: "💬 پیام‌ها", callback_data: "editor:messages" }], [{ text: "⌨️ دکمه‌های منو", callback_data: "editor:menus" }], [{ text: "📣 پیش‌نویس پست کانال", callback_data: "editor:post" }]] } }); return;
+      }
+      if (action === "messages" || action === "menus" || action === "post") {
+        const rows: Array<[string,string]> = action === "messages" ? [["welcome","👋 خوش‌آمدگویی"],["ask_title","🏷 درخواست نام پک"],["invalid_title","⚠️ عنوان نامعتبر"],["collecting","📥 راهنمای دریافت فایل"],["idle_prompt","💡 پیام حالت عادی"]] : action === "menus" ? [["newpack","➕ ساخت پک"],["status","📊 وضعیت"],["cancel","✖️ لغو"],["admin","⚙️ مدیریت"]] : [["post","📝 متن پست"]];
+        const keyboard = rows.map(([key,label]) => [{ text: label, callback_data: "editor:pick:" + action + ":" + key }]); keyboard.push([{ text: "↩️ بازگشت", callback_data: "editor:home" }]);
+        await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id });
+        await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: action === "messages" ? "پیامی را برای ویرایش انتخاب کن:" : action === "menus" ? "دکمه‌ای را برای ویرایش انتخاب کن:" : "متن پیش‌نویس پست را ویرایش کن:", reply_markup: { inline_keyboard: keyboard } }); return;
+      }
+      if (action.startsWith("pick:")) {
+        const [,group,key] = action.split(":");
+        const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global")); const response = await access.fetch("https://access.internal/config"); const {config} = await response.json() as {config:Record<string,unknown>};
+        if (group === "post") { const draft = await this.storage.get<{text:string;buttons:Array<{text:string;url:string}>}>("channelDraft"); if (!draft) { await this.send(userId,"اول با /post یک پیش‌نویس بساز."); return; } await this.storage.put("editorState",{target:"post",field:"post_text"}); await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id}); await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"نسخه فعلی پست:\n\n"+draft.text+"\n\nمتن جایگزین را بفرست؛ برای لغو /editor را بزن."}); return; }
+        const menu = group === "menus"; const textKey = menu ? "menu_text_" + key : "text_" + key; const emojiKey = menu ? "emoji_menu_" + key : "emoji_" + key;
+        const fallback:Record<string,string> = {welcome:"✨ به Emoji Pack Maker خوش اومدی!\n\nبرای ساخت پک /newpack رو بزن.",ask_title:"اسم پک رو بفرست. عنوان باید بین ۱ تا ۶۴ کاراکتر باشه.",invalid_title:"عنوان نامعتبره؛ یک عنوان ۱ تا ۶۴ کاراکتری بفرست.",collecting:"حالا فایل‌های TGS رو بفرست؛ وقتی تموم شد /done رو بفرست.",idle_prompt:"برای شروع ساخت پک /newpack رو بزن.",newpack:"/newpack",status:"/status",cancel:"/cancel",admin:"/admin"};
+        const current = typeof config[textKey] === "string" && config[textKey] ? String(config[textKey]) : fallback[key]; const emoji = typeof config[emojiKey] === "string" && config[emojiKey] ? String(config[emojiKey]) : "تنظیم نشده"; const style = typeof config["menu_style_" + key] === "string" ? String(config["menu_style_" + key]) : "primary";
+        await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id});
+        await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"نسخه فعلی:\n\n"+current+"\n\nایموجی: "+emoji+(menu ? "\nرنگ: "+style : "")+"\n\nچه چیزی را تغییر بدهی؟",reply_markup:{inline_keyboard:[[ {text:"✏️ متن",callback_data:"editor:field:"+(menu?"menu_label:":"message_text:")+key} ],[{text:"✨ ایموجی",callback_data:"editor:field:"+(menu?"menu_emoji:":"message_emoji:")+key}],...(menu ? [[{text:"🎨 رنگ دکمه",callback_data:"editor:field:menu_style:"+key}]] : []),[{text:"↩️ برگشت",callback_data:"editor:"+group}]]}}); return;
+      }
+      if (action.startsWith("field:")) { const [,field,key] = action.split(":"); await this.storage.put("editorState",{target:key,field}); const prompts:Record<string,string>={message_text:"متن جدید را در پیام بعدی بفرست.",message_emoji:"شناسه ایموجی سفارشی را بفرست؛ برای حذف «حذف» را بفرست.",menu_label:"عنوان جدید دکمه را بفرست.",menu_emoji:"شناسه ایموجی سفارشی را بفرست؛ برای حذف «حذف» را بفرست.",menu_style:"یکی از این رنگ‌ها را بفرست: primary ، success یا danger."}; await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id}); await this.send(userId,prompts[field] ?? "مقدار جدید را بفرست."); return; }
+      await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id }); return;
+    }
     if (!message?.from || message.chat.type !== "private") return;
-
-    const userId = message.from.id;
+    
     if (message.chat_shared) {
       const shared = message.chat_shared;
       if (userId !== OWNER_ID || shared.request_id !== 73117) return;
@@ -170,6 +199,13 @@ export class UserSession extends DurableObject<Env> {
     }
     const text = message.text?.trim() ?? "";
     const command = text.startsWith("/") ? cleanCommand(text) : "";
+    if (userId === OWNER_ID && command === "/editor") { await this.storage.delete("editorState"); await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"🧩 ویرایشگر حرفه‌ای\nنسخه فعلی هر بخش را می‌بینی و فقط همان قسمت را تغییر می‌دهی.",reply_markup:{inline_keyboard:[[ {text:"💬 پیام‌های بات",callback_data:"editor:messages"} ],[{text:"⌨️ دکمه‌های منو",callback_data:"editor:menus"}],[{text:"📣 پیش‌نویس پست کانال",callback_data:"editor:post"}]]}}); return; }
+    const editorState = await this.storage.get<{target:string;field:string}>("editorState");
+    if (userId === OWNER_ID && editorState && text && !command) {
+      if (editorState.field === "post_text") { const draft = await this.storage.get<{text:string;buttons:Array<{text:string;url:string;icon_custom_emoji_id?:string;style?:string}>}>("channelDraft"); if (!draft) { await this.storage.delete("editorState"); await this.send(userId,"پیش‌نویسی وجود ندارد؛ اول /post را بساز."); return; } draft.text = text.slice(0,3900); await this.storage.put("channelDraft",draft); }
+      else { const menu = editorState.field.startsWith("menu_"); const key = editorState.target; const patch:Record<string,unknown>={}; if (editorState.field === "message_text") patch["text_"+key] = text.slice(0,3500); if (editorState.field === "menu_label") patch["menu_text_"+key] = text.slice(0,64); if (editorState.field === "message_emoji" || editorState.field === "menu_emoji") { if (text !== "حذف" && !/^\\d{5,30}$/.test(text)) { await this.send(userId,"شناسه معتبر نیست؛ عدد شناسه ایموجی را بفرست یا «حذف» را ارسال کن."); return; } patch[(menu?"emoji_menu_":"emoji_")+key] = text === "حذف" ? "" : text; } if (editorState.field === "menu_style") { if (!["primary","success","danger"].includes(text)) { await this.send(userId,"رنگ معتبر نیست؛ primary یا success یا danger را بفرست."); return; } patch["menu_style_"+key] = text; } if (Object.keys(patch).length) { const access=this.env.ACCESS.get(this.env.ACCESS.idFromName("global")); await access.fetch("https://access.internal/config",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({actorId:userId,patch})}); } }
+      await this.storage.delete("editorState"); await this.send(userId,"🟢 تغییر ذخیره شد. برای دیدن نتیجه /editor را باز کن."); return;
+    }
 
     if (command === "/allow" || command === "/deny") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ این دستور فقط برای مالک بات فعاله."); return; }
