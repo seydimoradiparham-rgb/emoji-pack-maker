@@ -220,10 +220,17 @@ export class UserSession extends DurableObject<Env> {
       }
 
       session.lastError = error instanceof Error ? error.message : "Unknown error";
-      session.failed += session.nextIndex === 0 ? session.stickers.length : 1;
-      session.nextIndex = session.nextIndex === 0
-        ? session.stickers.length
-        : session.nextIndex + 1;
+      if (session.nextIndex === 0) {
+        const owner = await this.storage.get<number>("ownerId");
+        await this.storage.put("session", { state: "idle" } satisfies Session);
+        if (owner) {
+          await this.send(owner, `تلگرام نتونست پک رو ایجاد کنه.\nخطا: ${session.lastError}\n\nفایل‌ها رو بررسی کن و دوباره تلاش کن.`);
+        }
+        await this.storage.deleteAlarm();
+        return;
+      }
+      session.failed += 1;
+      session.nextIndex += 1;
       await this.storage.put("session", session);
       await this.storage.setAlarm(Date.now() + 1000);
     }
@@ -296,6 +303,7 @@ export class UserSession extends DurableObject<Env> {
       const prefix = `epm_${randomPart}`;
       const setName = `${prefix}${suffix}`.slice(0, 64);
 
+      await this.storage.put("ownerId", userId);
       const job: Session = {
         state: "processing",
         title: current.title,
@@ -368,10 +376,7 @@ export class UserSession extends DurableObject<Env> {
   }
 
   private async processOneStep(job: Extract<Session, { state: "processing" }>): Promise<void> {
-    const userId = Number(await this.storage.get<number>("ownerId"));
-    const storedOwner = Number.isFinite(userId) && userId > 0 ? userId : undefined;
-    const updateUser = await this.storage.get<number>("activeUserId");
-    const owner = storedOwner ?? updateUser;
+    const owner = await this.storage.get<number>("ownerId");
 
     if (!owner) {
       await this.storage.put("session", { state: "idle" } satisfies Session);
