@@ -191,6 +191,12 @@ export class UserSession extends DurableObject<Env> {
       return;
     }
 
+    if (command === "/texts") {
+      if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
+      await this.send(userId, "✍️ کلیدهای متن قابل ویرایش:\\n• welcome\\n• ask_title\\n• invalid_title\\n• collecting\\n• idle_prompt\\n\\nنمونه:\\n/settext ask_title|متن دلخواه");
+      return;
+    }
+
     if (command === "/settext") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
       const value = text.slice(text.indexOf(" ") + 1);
@@ -376,7 +382,7 @@ export class UserSession extends DurableObject<Env> {
         return;
       }
       await this.storage.put("session", { state: "awaiting_title" } satisfies Session);
-      await this.send(userId, "اسم پک رو بفرست. عنوان باید بین ۱ تا ۶۴ کاراکتر باشه.");
+      await this.sendConfigured(userId, "ask_title", "اسم پک رو بفرست. عنوان باید بین ۱ تا ۶۴ کاراکتر باشه.");
       return;
     }
 
@@ -443,7 +449,7 @@ export class UserSession extends DurableObject<Env> {
     if (current?.state === "awaiting_title") {
       const title = safeTitle(text);
       if (!title) {
-        await this.send(userId, "عنوان نامعتبره؛ یک عنوان ۱ تا ۶۴ کاراکتری بفرست.");
+        await this.sendConfigured(userId, "invalid_title", "عنوان نامعتبره؛ یک عنوان ۱ تا ۶۴ کاراکتری بفرست.");
         return;
       }
       await this.storage.put("session", {
@@ -491,7 +497,7 @@ export class UserSession extends DurableObject<Env> {
     }
 
     if (text && !command) {
-      await this.send(userId, "برای شروع ساخت پک /newpack رو بزن.");
+      await this.sendConfigured(userId, "idle_prompt", "برای شروع ساخت پک /newpack رو بزن.");
     }
   }
 
@@ -632,6 +638,20 @@ export class UserSession extends DurableObject<Env> {
       `پک ایموجی آماده شد! 🎉\n\nعنوان: ${job.title}\nموفق: ${succeeded}\nناموفق: ${job.failed}\n\nلینک پک:\n${link}`);
     await this.storage.put("session", { state: "idle" } satisfies Session);
     await this.storage.deleteAlarm();
+  }
+
+  private async sendConfigured(chatId: number, key: string, fallback: string): Promise<void> {
+    let value = fallback;
+    try {
+      const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+      const response = await access.fetch("https://access.internal/config");
+      const data = await response.json() as { config?: Record<string, unknown> };
+      const configured = data.config?.["text_" + key];
+      if (typeof configured === "string" && configured.length > 0) value = configured;
+    } catch {
+      // Keep the built-in message if configuration storage is temporarily unavailable.
+    }
+    await this.send(chatId, value);
   }
 
   private async send(chatId: number, text: string): Promise<void> {
