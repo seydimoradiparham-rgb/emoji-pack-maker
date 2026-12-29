@@ -302,15 +302,40 @@ export class UserSession extends DurableObject<Env> {
     }
 
     const item = job.stickers[job.nextIndex];
-    await telegram<boolean>(this.env.BOT_TOKEN, "addStickerToSet", {
-      user_id: owner,
-      name: job.setName,
-      sticker: {
-        sticker: item.fileId,
-        format: "animated",
-        emoji_list: [item.emoji || "😀"],
-      },
-    });
+    if (!item) {
+      await this.storage.put("session", { state: "idle" } satisfies Session);
+      await this.storage.deleteAlarm();
+      await this.send(owner, "پردازش پک متوقف شد؛ وضعیت فایل‌ها نامعتبر بود. لطفاً دوباره پک را بساز.");
+      return;
+    }
+
+    try {
+      await telegram<boolean>(this.env.BOT_TOKEN, "addStickerToSet", {
+        user_id: owner,
+        name: job.setName,
+        sticker: {
+          sticker: item.fileId,
+          format: "animated",
+          emoji_list: [item.emoji || "😀"],
+        },
+      });
+    } catch (addError) {
+      // A lost response can leave the sticker added remotely while this job
+      // still points at it. Inspect the set before retrying or counting failure.
+      try {
+        const set = await telegram<{ stickers?: Array<{ file_unique_id?: string }> }>(
+          this.env.BOT_TOKEN, "getStickerSet", { name: job.setName },
+        );
+        if (!set.stickers?.some((sticker) => sticker.file_unique_id === item.uniqueId)) {
+          throw addError;
+        }
+      } catch (recoveryError) {
+        if (recoveryError instanceof TelegramApiError && recoveryError.retryable) {
+          throw recoveryError;
+        }
+        throw addError;
+      }
+    }
 
     job.nextIndex += 1;
     await this.storage.put("session", job);
