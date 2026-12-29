@@ -2,6 +2,9 @@ import { DurableObject } from "cloudflare:workers";
 import type { Env, Session, TelegramUpdate } from "./types.ts";
 import { TelegramApiError, telegram } from "./telegram.ts";
 import { cleanCommand, isTgs, isValidUpdate, safeTitle } from "./validation.ts";
+import { AccessControl, OWNER_ID } from "./access.ts";
+
+export { AccessControl };
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -73,6 +76,14 @@ document.getElementById('f').addEventListener('submit',async e=>{e.preventDefaul
     const userId = message?.from?.id;
     if (!userId) return Response.json({ ok: true, ignored: true });
 
+    const access = env.ACCESS.get(env.ACCESS.idFromName("global"));
+    const permission = await access.fetch("https://access.internal/check?userId=" + userId);
+    const accessResult = await permission.json() as { allowed: boolean };
+    if (!accessResult.allowed) {
+      if (message?.text?.trim().startsWith("/start")) await telegram(env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "⛔ دسترسی شما به این بات فعال نیست." });
+      return Response.json({ ok: true, denied: true });
+    }
+
     const id = env.SESSIONS.idFromName(String(userId));
     const session = env.SESSIONS.get(id);
     return session.fetch("https://session.internal/update", {
@@ -142,12 +153,36 @@ export class UserSession extends DurableObject<Env> {
     const text = message.text?.trim() ?? "";
     const command = text.startsWith("/") ? cleanCommand(text) : "";
 
-    if (command === "/start") {
-      await this.send(userId,
-        "سلام! به Emoji Pack Maker خوش اومدی.\n\nبرای ساخت پک ایموجی متحرک، /newpack رو بزن.");
+    if (command === "/allow" || command === "/deny") {
+      if (userId !== OWNER_ID) { await this.send(userId, "⛔ این دستور فقط برای مالک بات فعاله."); return; }
+      const targetId = Number(text.split(/\s+/)[1]);
+      if (!Number.isSafeInteger(targetId) || targetId <= 0) { await this.send(userId, "فرمت درست: " + command + " 123456789"); return; }
+      const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+      const result = await access.fetch("https://access.internal" + command, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorId: userId, userId: targetId }) });
+      const data = await result.json() as { ok?: boolean; error?: string };
+      await this.send(userId, data.ok ? (command === "/allow" ? "🟢 دسترسی کاربر " + targetId + " فعال شد." : "🔴 دسترسی کاربر " + targetId + " حذف شد.") : (data.error ?? "عملیات انجام نشد."));
       return;
     }
 
+    if (command === "/users") {
+      if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
+      const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+      const response = await access.fetch("https://access.internal/users");
+      const data = await response.json() as { users: number[] };
+      await this.send(userId, data.users.length ? "👥 کاربران مجاز (" + data.users.length + ")\n\n" + data.users.map((id) => "• " + id).join("\n") : "هنوز کاربری اضافه نشده.");
+      return;
+    }
+
+    if (command === "/admin") {
+      if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
+      await this.send(userId, "⚙️ پنل مدیریت\n\n/allow 123456789 — افزودن کاربر\n/deny 123456789 — حذف کاربر\n/users — فهرست کاربران\n\nشناسه مالک: " + OWNER_ID);
+      return;
+    }
+
+    if (command === "/start") {
+      await this.send(userId, "✨ به Emoji Pack Maker خوش اومدی!\n\nبرای ساخت پک /newpack رو بزن.\nحداقل ۱ و حداکثر ۲۰۰ فایل TGS پشتیبانی می‌شه.");
+      return;
+    }
     if (command === "/newpack") {
       const current = await this.storage.get<Session>("session");
       if (current?.state === "processing") {
@@ -192,8 +227,8 @@ export class UserSession extends DurableObject<Env> {
         await this.send(userId, "اول با /newpack یک پک جدید بساز و فایل‌ها رو بفرست.");
         return;
       }
-      if (current.stickers.length < 10) {
-        await this.send(userId, `فعلاً ${current.stickers.length} فایل داری. برای ساخت پک حداقل ۱۰ فایل TGS لازمه.`);
+      if (current.stickers.length < 1) {
+        await this.send(userId, `فعلاً ${current.stickers.length} فایل داری. برای ساخت پک حداقل ۱ فایل TGS لازمه.`);
         return;
       }
 
@@ -235,7 +270,7 @@ export class UserSession extends DurableObject<Env> {
         stickers: [],
       } satisfies Session);
       await this.send(userId,
-        "حالا فایل‌های TGS رو بفرست؛ می‌تونی در چند پیام ارسال کنی.\nحداقل ۱۰ و حداکثر ۲۰۰ فایل. وقتی تموم شد /done رو بفرست.");
+        "حالا فایل‌های TGS رو بفرست؛ می‌تونی در چند پیام ارسال کنی.\nحداقل ۱ و حداکثر ۲۰۰ فایل. وقتی تموم شد /done رو بفرست.");
       return;
     }
 
