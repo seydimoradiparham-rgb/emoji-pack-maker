@@ -173,7 +173,7 @@ export class UserSession extends DurableObject<Env> {
           flow.emojiId = undefined;
           await this.storage.put("postFlow",flow);
           await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id});
-          await this.send(userId,"مرحله ۲ از ۴ — رنگ دکمه را انتخاب کن:",{inline_keyboard:[[{text:"بدون رنگ",callback_data:"postflow:color:none"}],[{text:"آبی",callback_data:"postflow:color:primary"},{text:"سبز",callback_data:"postflow:color:success"},{text:"قرمز",callback_data:"postflow:color:danger"}]]});
+          await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"مرحله ۲ از ۴ — رنگ دکمه را انتخاب کن:",reply_markup:{inline_keyboard:[[{text:"بدون رنگ",callback_data:"postflow:color:none"}],[{text:"آبی",callback_data:"postflow:color:primary"},{text:"سبز",callback_data:"postflow:color:success"},{text:"قرمز",callback_data:"postflow:color:danger"}]]}});
           return;
         }
         if (flowAction === "done") {
@@ -245,7 +245,7 @@ export class UserSession extends DurableObject<Env> {
         postFlow.entities = customEntities;
         postFlow.step = "button_color";
         await this.storage.put("postFlow",postFlow);
-        await this.send(userId,"🟢 مرحله ۱ از ۴ — متن پست ذخیره شد.\n\nمرحله ۲ از ۴ — رنگ دکمه را انتخاب کن:",{inline_keyboard:[[{text:"بدون رنگ",callback_data:"postflow:color:none"}],[{text:"آبی",callback_data:"postflow:color:primary"},{text:"سبز",callback_data:"postflow:color:success"},{text:"قرمز",callback_data:"postflow:color:danger"}]]});
+        await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"🟢 مرحله ۱ از ۴ — متن پست ذخیره شد.\n\nمرحله ۲ از ۴ — رنگ دکمه را انتخاب کن:",reply_markup:{inline_keyboard:[[{text:"بدون رنگ",callback_data:"postflow:color:none"}],[{text:"آبی",callback_data:"postflow:color:primary"},{text:"سبز",callback_data:"postflow:color:success"},{text:"قرمز",callback_data:"postflow:color:danger"}]]}});
         return;
       }
       if (postFlow.step === "button_label") {
@@ -265,7 +265,7 @@ export class UserSession extends DurableObject<Env> {
         postFlow.buttons.push({text:postFlow.label ?? "لینک",url:text,...(postFlow.emojiId ? {icon_custom_emoji_id:postFlow.emojiId} : {}),...(postFlow.style ? {style:postFlow.style} : {})});
         postFlow.step = "after_button";
         await this.storage.put("postFlow",postFlow);
-        await this.send(userId,"🟢 دکمه ذخیره شد. دکمه دیگری هم می‌خواهی؟",{inline_keyboard:[[{text:"➕ افزودن دکمه دیگر",callback_data:"postflow:add"}],[{text:"✅ پایان و ذخیره پست",callback_data:"postflow:done"}]]});
+        await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"🟢 دکمه ذخیره شد. دکمه دیگری هم می‌خواهی؟",reply_markup:{inline_keyboard:[[{text:"➕ افزودن دکمه دیگر",callback_data:"postflow:add"}],[{text:"✅ پایان و ذخیره پست",callback_data:"postflow:done"}]]}});
         return;
       }
     }
@@ -433,17 +433,9 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/post") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
-      const content = rawText.slice(rawText.indexOf(" ") + 1).trim();
-      if (content.length > 3900) { await this.send(userId,"متن پست حداکثر ۳۹۰۰ کاراکتر باشد."); return; }
       await this.storage.delete("editorState");
-      await this.storage.put("postFlow",{step:"text",text:content,entities:(message.entities ?? []).filter((entity) => entity.type === "custom_emoji" && entity.custom_emoji_id).map((entity) => ({type:"custom_emoji",offset:entity.offset - (rawText.indexOf(" ") + 1),length:entity.length,custom_emoji_id:entity.custom_emoji_id})),buttons:[]});
-      if (content) {
-        const flow = await this.storage.get<{step:string;text:string;entities?:Array<{type:string;offset:number;length:number;custom_emoji_id?:string}>;buttons:Array<{text:string;url:string;icon_custom_emoji_id?:string;style?:string}>}>("postFlow");
-        if (flow) { flow.step = "button_color"; await this.storage.put("postFlow",flow); }
-        await this.send(userId,"🟢 مرحله ۱ از ۴ — متن پست ذخیره شد.\n\nمرحله ۲ از ۴ — رنگ دکمه را انتخاب کن:",{inline_keyboard:[[{text:"بدون رنگ",callback_data:"postflow:color:none"}],[{text:"آبی",callback_data:"postflow:color:primary"},{text:"سبز",callback_data:"postflow:color:success"},{text:"قرمز",callback_data:"postflow:color:danger"}]]});
-      } else {
-        await this.send(userId,"مرحله ۱ از ۴ — متن پست را بفرست. ایموجی‌های پریمیوم را مستقیم داخل متن قرار بده.");
-      }
+      await this.storage.put("postFlow",{step:"text",text:"",entities:[],buttons:[]});
+      await this.send(userId,"مرحله ۱ از ۴ — متن پست را بفرست. می‌توانی ایموجی‌های پریمیوم را مستقیم داخل متن قرار بدهی.");
       return;
     }
 
