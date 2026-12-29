@@ -154,7 +154,7 @@ export class UserSession extends DurableObject<Env> {
       if (userId !== OWNER_ID || !(callback.data?.startsWith("editor:") || callback.data?.startsWith("postflow:"))) { await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id, text: "این گزینه در دسترس نیست." }); return; }
       if (callback.data.startsWith("postflow:")) {
         const flowAction = callback.data.slice("postflow:".length);
-        const flow = await this.storage.get<{step:string;text:string;entities?:Array<{type:string;offset:number;length:number;custom_emoji_id?:string}>;buttons:Array<{text:string;url:string;icon_custom_emoji_id?:string;style?:string}>;style?:string;label?:string;emojiId?:string}>("postFlow");
+        const flow = await this.storage.get<{step:string;text:string;entities?:Array<{type:string;offset:number;length:number;custom_emoji_id?:string}>;buttons:Array<{text:string;url:string;icon_custom_emoji_id?:string;style?:string;fallbackEmoji?:string}>;style?:string;label?:string;emojiId?:string;emojiFallback?:string}>("postFlow");
         if (!flow) { await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id,text:"فرایند ساخت پست منقضی شده؛ دوباره /post را بزن."}); return; }
         if (flowAction.startsWith("color:")) {
           const selected = flowAction.slice(6);
@@ -171,6 +171,7 @@ export class UserSession extends DurableObject<Env> {
           flow.style = undefined;
           flow.label = undefined;
           flow.emojiId = undefined;
+          flow.emojiFallback = undefined;
           await this.storage.put("postFlow",flow);
           await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id});
           await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"مرحله ۲ از ۴ — رنگ دکمه را انتخاب کن:",reply_markup:{inline_keyboard:[[{text:"بدون رنگ",callback_data:"postflow:color:none"}],[{text:"آبی",callback_data:"postflow:color:primary"},{text:"سبز",callback_data:"postflow:color:success"},{text:"قرمز",callback_data:"postflow:color:danger"}]]}});
@@ -297,7 +298,7 @@ export class UserSession extends DurableObject<Env> {
     }
     if (userId === OWNER_ID && command === "/editor") { await this.storage.delete("editorState"); await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"🧩 ویرایشگر حرفه‌ای\nنسخه فعلی هر بخش را می‌بینی و فقط همان قسمت را تغییر می‌دهی.",reply_markup:{inline_keyboard:[[ {text:"💬 پیام‌های بات",callback_data:"editor:messages"} ],[{text:"⌨️ دکمه‌های منو",callback_data:"editor:menus"}],[{text:"📣 پیش‌نویس پست کانال",callback_data:"editor:post"}]]}}); return; }
     const editorState = await this.storage.get<{target:string;field:string}>("editorState");
-    const postFlow = userId === OWNER_ID ? await this.storage.get<{step:string;text:string;entities?:Array<{type:string;offset:number;length:number;custom_emoji_id?:string}>;buttons:Array<{text:string;url:string;icon_custom_emoji_id?:string;style?:string}>;style?:string;label?:string;emojiId?:string}>("postFlow") : undefined;
+    const postFlow = userId === OWNER_ID ? await this.storage.get<{step:string;text:string;entities?:Array<{type:string;offset:number;length:number;custom_emoji_id?:string}>;buttons:Array<{text:string;url:string;icon_custom_emoji_id?:string;style?:string;fallbackEmoji?:string}>;style?:string;label?:string;emojiId?:string;emojiFallback?:string}>("postFlow") : undefined;
     if (userId === OWNER_ID && postFlow && text && !command) {
       const customEntities = (message.entities ?? []).filter((entity) => entity.type === "custom_emoji" && entity.custom_emoji_id).map((entity) => ({type:"custom_emoji",offset:entity.offset,length:entity.length,custom_emoji_id:entity.custom_emoji_id}));
       if (postFlow.step === "text") {
@@ -318,6 +319,7 @@ export class UserSession extends DurableObject<Env> {
         if (!label.trim() || label.length > 64) { await this.send(userId,"عنوان دکمه باید بین ۱ تا ۶۴ کاراکتر باشد. دوباره بفرست."); return; }
         postFlow.label = label.trim();
         postFlow.emojiId = emoji?.custom_emoji_id;
+        postFlow.emojiFallback = emoji ? rawText.slice(emoji.offset, emoji.offset + emoji.length) : "";
         postFlow.step = "button_url";
         await this.storage.put("postFlow",postFlow);
         await this.send(userId,"مرحله ۴ از ۴ — لینک دکمه را بفرست. لینک باید با https:// شروع شود.");
@@ -326,7 +328,7 @@ export class UserSession extends DurableObject<Env> {
       if (postFlow.step === "button_url") {
         if (!/^https:\/\/\S+$/i.test(text) || text.length > 2048) { await this.send(userId,"لینک معتبر نیست. یک لینک کامل با https:// بفرست."); return; }
         if (postFlow.buttons.length >= 8) { await this.send(userId,"حداکثر ۸ دکمه می‌توانی بسازی."); return; }
-        postFlow.buttons.push({text:postFlow.label ?? "لینک",url:text,...(postFlow.emojiId ? {icon_custom_emoji_id:postFlow.emojiId} : {}),...(postFlow.style ? {style:postFlow.style} : {})});
+        postFlow.buttons.push({text:postFlow.label ?? "لینک",url:text,...(postFlow.emojiId ? {icon_custom_emoji_id:postFlow.emojiId} : {}),...(postFlow.emojiFallback ? {fallbackEmoji:postFlow.emojiFallback} : {}),...(postFlow.style ? {style:postFlow.style} : {})});
         postFlow.step = "after_button";
         await this.storage.put("postFlow",postFlow);
         await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"🟢 دکمه ذخیره شد. دکمه دیگری هم می‌خواهی؟",reply_markup:{inline_keyboard:[[{text:"➕ افزودن دکمه دیگر",callback_data:"postflow:add"}],[{text:"✅ پایان و ذخیره پست",callback_data:"postflow:done"}]]}});
@@ -336,7 +338,7 @@ export class UserSession extends DurableObject<Env> {
     if (userId === OWNER_ID && editorState && text && !command) {
       const customEntities = (message.entities ?? []).filter((entity) => entity.type === "custom_emoji" && entity.custom_emoji_id).map((entity) => ({ type: "custom_emoji", offset: entity.offset, length: entity.length, custom_emoji_id: entity.custom_emoji_id }));
       if (editorState.field === "post_text") {
-        const draft = await this.storage.get<{text:string;entities?:Array<{type:string;offset:number;length:number;custom_emoji_id?:string}>;buttons:Array<{text:string;url:string;icon_custom_emoji_id?:string;style?:string}>}>("channelDraft");
+        const draft = await this.storage.get<{text:string;entities?:Array<{type:string;offset:number;length:number;custom_emoji_id?:string}>;buttons:Array<{text:string;url:string;icon_custom_emoji_id?:string;style?:string;fallbackEmoji?:string}>}>("channelDraft");
         if (!draft) { await this.storage.delete("editorState"); await this.send(userId,"پیش‌نویسی وجود ندارد؛ اول /post را بساز."); return; }
         const marker = "\n---BUTTONS---\n";
         const markerIndex = rawText.indexOf(marker);
@@ -356,7 +358,7 @@ export class UserSession extends DurableObject<Env> {
                 const localStart = emojiEntity.offset - labelStart;
                 label = (match[1].slice(0, localStart) + match[1].slice(localStart + emojiEntity.length)).trim();
               }
-              if (label && label.length <= 64) nextButtons.push({text:label,url:match[2],...(emojiEntity?.custom_emoji_id ? {icon_custom_emoji_id:emojiEntity.custom_emoji_id} : {})});
+              if (label && label.length <= 64) nextButtons.push({text:label,url:match[2],...(emojiEntity?.custom_emoji_id ? {icon_custom_emoji_id:emojiEntity.custom_emoji_id,fallbackEmoji:rawText.slice(emojiEntity.offset, emojiEntity.offset + emojiEntity.length)} : {})});
             }
             cursor += line.length + 1;
           }
@@ -407,7 +409,7 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/texts") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
-      await this.send(userId, "✍️ کلیدهای متن قابل ویرایش:\n• welcome\n• ask_title\n• invalid_title\n• collecting\n• idle_prompt\n\nویرایش یکجای متن و ایموجی:\n/editmessage ask_title | متن دلخواه | CUSTOM_EMOJI_ID\nویرایش یکجای دکمه منو:\n/editmenu newpack | ساخت پک | CUSTOM_EMOJI_ID | success\nنمونه قدیمی:\n/settext ask_title|متن دلخواه");
+      await this.send(userId, "✍️ متن‌ها و ایموجی‌های قابل ویرایش در پنل /editor قرار دارند.\n\nاز /editor وارد شو، بخش پیام‌ها یا دکمه‌های منو را انتخاب کن و گزینه ویرایش را بزن.");
       return;
     }
 
@@ -570,6 +572,7 @@ export class UserSession extends DurableObject<Env> {
       let label = parts[0] ?? "";
       const link = parts[1] ?? "";
       let emojiId = parts[2] ?? "";
+      let fallbackEmoji = "";
       const styleValue = parts[3] ?? "";
       const style = styleValue || undefined;
       const labelStart = rawText.indexOf(parts[0], rawText.indexOf(" ") + 1);
@@ -583,6 +586,7 @@ export class UserSession extends DurableObject<Env> {
       }
       label = label.trim();
       emojiId = emojiId || labelEntities[0]?.custom_emoji_id || "";
+      if (labelEntities[0]) fallbackEmoji = rawText.slice(labelEntities[0].offset, labelEntities[0].offset + labelEntities[0].length);
       const draft = await this.storage.get<{ text: string; entities?: Array<{ type: string; offset: number; length: number; custom_emoji_id?: string }>; buttons: Array<{ text: string; url: string; icon_custom_emoji_id?: string; style?: string }> }>("channelDraft");
       if (!draft || draft.buttons.length >= 8 || parts.length < 2 || !label || label.length > 64 || !link || !/^https:\/\//i.test(link) || link.length > 2048 ||
           (emojiId && !/^\d{5,30}$/.test(emojiId)) ||
@@ -590,7 +594,7 @@ export class UserSession extends DurableObject<Env> {
         await this.send(userId, "فرمت: /button عنوان (ایموجی پریمیوم هم قابل استفاده است) | https://example.com | CUSTOM_EMOJI_ID اختیاری | primary/success/danger اختیاری");
         return;
       }
-      draft.buttons.push({ text: label, url: link, ...(emojiId ? { icon_custom_emoji_id: emojiId } : {}), ...(style ? { style } : {}) });
+      draft.buttons.push({ text: label, url: link, ...(emojiId ? { icon_custom_emoji_id: emojiId } : {}), ...(fallbackEmoji ? { fallbackEmoji } : {}), ...(style ? { style } : {}) });
       await this.storage.put("channelDraft", draft);
       await this.send(userId, "🟢 دکمه اضافه شد. تعداد دکمه‌ها: " + draft.buttons.length + "\nبرای انتشار /publish را بزن.");
       return;
@@ -646,9 +650,11 @@ export class UserSession extends DurableObject<Env> {
         await telegram(this.env.BOT_TOKEN, "sendMessage", {
           chat_id: channel,
           text: draft.text,
-          ...(draft.entities?.length ? { entities: draft.entities } : {}),
+          // Telegram Bot API restricts custom-emoji entities and custom-emoji button
+          // icons to private/group/supergroup messages, not channel posts.
+          // The original Unicode fallback is therefore used in the channel.
           disable_web_page_preview: false,
-          ...(draft.buttons.length ? { reply_markup: { inline_keyboard: draft.buttons.map((button) => [{ text: button.text, url: button.url, ...(button.icon_custom_emoji_id ? { icon_custom_emoji_id: button.icon_custom_emoji_id } : {}), ...(button.style ? { style: button.style } : {}) }]) } } : {}),
+          ...(draft.buttons.length ? { reply_markup: { inline_keyboard: draft.buttons.map((button) => [{ text: (button.fallbackEmoji ?? "") + button.text, url: button.url, ...(button.style ? { style: button.style } : {}) }]) } } : {}),
         });
         await this.storage.delete("channelDraft");
         await this.send(userId, "🟢 پست با هویت کانال منتشر شد.");
@@ -663,53 +669,28 @@ export class UserSession extends DurableObject<Env> {
       const adminText = [
         "⚙️ مرکز مدیریت Emoji Pack Maker",
         "",
-        "👥 مدیریت دسترسی کاربران",
-        "/allow USER_ID",
-        "  دسترسی کاربر را فعال می‌کند تا بتواند از ساخت پک استفاده کند.",
-        "/deny USER_ID",
-        "  دسترسی کاربر را می‌گیرد؛ مالک بات قابل مسدودکردن نیست.",
-        "/users",
-        "  فهرست شناسه عددی تمام کاربران مجاز را نشان می‌دهد.",
+        "👥 دسترسی کاربران",
+        "/allow USER_ID — فعال‌کردن دسترسی یک کاربر",
+        "/deny USER_ID — لغو دسترسی یک کاربر",
+        "/users — نمایش فهرست کاربران مجاز",
         "",
-        "📝 ویرایش پیام‌ها و منوی اصلی",
-        "/editor",
-        "  ویرایشگر تعاملی را باز می‌کند؛ پیام‌ها، دکمه‌های منو و پیش‌نویس پست را انتخاب کن.",
-        "/texts",
-        "  کلیدهای پیام قابل ویرایش و نمونه دستورهای قدیمی را نشان می‌دهد.",
-        "/editmessage KEY | TEXT | EMOJI_ID",
-        "  متن و ایموجی پریمیوم یک پیام را با هم تنظیم می‌کند؛ شناسه ایموجی اختیاری است.",
-        "/editmenu KEY | LABEL | EMOJI_ID | STYLE",
-        "  عنوان، ایموجی و رنگ دکمه منو را تنظیم می‌کند.",
-        "  KEY: newpack / status / cancel / admin",
-        "  STYLE: primary / success / danger (اختیاری)",
-        "/settext KEY|TEXT",
-        "  فقط متن یک پیام را سریع تغییر می‌دهد.",
-        "/setemoji KEY|EMOJI_ID",
-        "  شناسه ایموجی پریمیوم یک پیام را تنظیم می‌کند.",
+        "🧩 ویرایشگر حرفه‌ای",
+        "/editor — بازکردن پنل تعاملی و انتخاب بخش موردنظر:",
+        "• پیام‌های بات: متن و ایموجی‌های سفارشی",
+        "• دکمه‌های منوی اصلی: عنوان، ایموجی و رنگ",
+        "• پیش‌نویس کانال: ویرایش متن و دکمه‌ها",
         "",
-        "📣 مدیریت کانال و ساخت پست",
-        "/choosechannel",
-        "  انتخاب کانال از داخل تلگرام؛ بات باید مدیر کانال و مجاز به ارسال پست باشد.",
-        "/channel @USERNAME یا /channel -100...",
-        "  ثبت دستی کانال با نام کاربری یا شناسه عددی.",
-        "/post",
-        "  ساخت پیش‌نویس مرحله‌ای: متن پست، رنگ دکمه، عنوان دکمه و لینک.",
-        "/button LABEL | URL | EMOJI_ID | STYLE",
-        "  یک دکمه به پیش‌نویس فعلی اضافه می‌کند؛ لینک باید https باشد.",
-        "/draft",
-        "  کانال انتخاب‌شده و تعداد دکمه‌های پیش‌نویس را نشان می‌دهد.",
-        "/preview",
-        "  پیش‌نمایش متن و دکمه‌های پیش‌نویس را در گفت‌وگوی خصوصی می‌فرستد.",
-        "/clearbuttons",
-        "  همه دکمه‌های پیش‌نویس را پاک می‌کند؛ متن پست باقی می‌ماند.",
-        "/publish",
-        "  پیش‌نویس را در کانال منتشر می‌کند و پس از موفقیت آن را پاک می‌کند.",
+        "📣 انتشار پست کانال",
+        "/choosechannel — انتخاب کانال از داخل تلگرام؛ بات باید مدیر و مجاز به ارسال پست باشد.",
+        "/post — ساخت پست با راهنمای مرحله‌ای؛ متن، رنگ دکمه، عنوان و لینک.",
+        "/draft — مشاهده وضعیت پیش‌نویس و کانال انتخاب‌شده",
+        "/preview — دیدن پیش‌نمایش پست و دکمه‌ها",
+        "/publish — انتشار پیش‌نویس در کانال",
         "",
-        "ℹ️ نکات",
-        "• حداکثر ۸ دکمه برای هر پست پشتیبانی می‌شود.",
-        "• ایموجی پریمیوم دکمه را هنگام نوشتن عنوان از پنل ایموجی تلگرام انتخاب کن.",
-        "• همه دستورهای این بخش فقط برای مالک بات فعال‌اند.",
-        "• برای شروع ساخت پک و دستورهای کاربران، /help را ببین."
+        "ℹ️ نکته‌ها",
+        "• برای هر پست حداکثر ۸ دکمه می‌توانی بسازی.",
+        "• برای ایموجی دکمه در کانال، از ایموجی استاندارد استفاده می‌شود؛ آیکون ایموجی سفارشی تلگرام در دکمه‌های پست کانال توسط Bot API پشتیبانی نمی‌شود.",
+        "• همه ابزارهای این بخش فقط در اختیار مالک بات هستند."
       ].join("\n");
       await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: adminText, reply_markup: { inline_keyboard: [[{ text: "🧩 باز کردن ویرایشگر حرفه‌ای", callback_data: "editor:home" }]] } });
       return;
