@@ -233,7 +233,29 @@ export class UserSession extends DurableObject<Env> {
     }
     const rawText = message.text ?? "";
     const text = rawText.trim();
-    const command = text.startsWith("/") ? cleanCommand(text) : "";
+    let command = text.startsWith("/") ? cleanCommand(text) : "";
+    // Reply-keyboard labels are editable, so route their visible text to the
+    // corresponding command before an active editor can consume it as input.
+    if (text && !command) {
+      try {
+        const menuAccess = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+        const menuResponse = await menuAccess.fetch("https://access.internal/config");
+        const menuData = await menuResponse.json() as { config?: Record<string, unknown> };
+        const menuKeys = ["newpack", "status", "cancel", "admin"] as const;
+        for (const key of menuKeys) {
+          const configured = menuData.config?.["menu_text_" + key];
+          const fallback = "/" + key;
+          const label = typeof configured === "string" && configured.trim() ? configured.trim() : fallback;
+          if (text === label) {
+            command = fallback;
+            await this.storage.delete("editorState");
+            break;
+          }
+        }
+      } catch {
+        // If configuration lookup fails, leave the message untouched.
+      }
+    }
     if (userId === OWNER_ID && command === "/editor") { await this.storage.delete("editorState"); await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"🧩 ویرایشگر حرفه‌ای\nنسخه فعلی هر بخش را می‌بینی و فقط همان قسمت را تغییر می‌دهی.",reply_markup:{inline_keyboard:[[ {text:"💬 پیام‌های بات",callback_data:"editor:messages"} ],[{text:"⌨️ دکمه‌های منو",callback_data:"editor:menus"}],[{text:"📣 پیش‌نویس پست کانال",callback_data:"editor:post"}]]}}); return; }
     const editorState = await this.storage.get<{target:string;field:string}>("editorState");
     const postFlow = userId === OWNER_ID ? await this.storage.get<{step:string;text:string;entities?:Array<{type:string;offset:number;length:number;custom_emoji_id?:string}>;buttons:Array<{text:string;url:string;icon_custom_emoji_id?:string;style?:string}>;style?:string;label?:string;emojiId?:string}>("postFlow") : undefined;
@@ -445,7 +467,7 @@ export class UserSession extends DurableObject<Env> {
     if (command === "/button") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
       const parts = text.slice(text.indexOf(" ") + 1).split("|").map((part) => part.trim());
-      let [label, link, emojiId, styleValue] = parts;
+      let label = parts[0] ?? "";\n      const link = parts[1] ?? "";\n      let emojiId = parts[2] ?? "";\n      const styleValue = parts[3] ?? "";
       const style = styleValue || undefined;
       const labelStart = rawText.indexOf(parts[0], rawText.indexOf(" ") + 1);
       const labelEntities = (message.entities ?? []).filter((entity) =>
