@@ -587,7 +587,7 @@ export class UserSession extends DurableObject<Env> {
       label = label.trim();
       emojiId = emojiId || labelEntities[0]?.custom_emoji_id || "";
       if (labelEntities[0]) fallbackEmoji = rawText.slice(labelEntities[0].offset, labelEntities[0].offset + labelEntities[0].length);
-      const draft = await this.storage.get<{ text: string; entities?: Array<{ type: string; offset: number; length: number; custom_emoji_id?: string }>; buttons: Array<{ text: string; url: string; icon_custom_emoji_id?: string; style?: string }> }>("channelDraft");
+      const draft = await this.storage.get<{ text: string; entities?: Array<{ type: string; offset: number; length: number; custom_emoji_id?: string }>; buttons: Array<{ text: string; url: string; icon_custom_emoji_id?: string; style?: string; fallbackEmoji?: string }> }>("channelDraft");
       if (!draft || draft.buttons.length >= 8 || parts.length < 2 || !label || label.length > 64 || !link || !/^https:\/\//i.test(link) || link.length > 2048 ||
           (emojiId && !/^\d{5,30}$/.test(emojiId)) ||
           (style && !["primary", "success", "danger"].includes(style))) {
@@ -637,7 +637,7 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/publish") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
-      const draft = await this.storage.get<{ text: string; entities?: Array<{ type: string; offset: number; length: number; custom_emoji_id?: string }>; buttons: Array<{ text: string; url: string; icon_custom_emoji_id?: string; style?: string }> }>("channelDraft");
+      const draft = await this.storage.get<{ text: string; entities?: Array<{ type: string; offset: number; length: number; custom_emoji_id?: string }>; buttons: Array<{ text: string; url: string; icon_custom_emoji_id?: string; style?: string; fallbackEmoji?: string }> }>("channelDraft");
       const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
       const response = await access.fetch("https://access.internal/config");
       const { config } = await response.json() as { config: Record<string, unknown> };
