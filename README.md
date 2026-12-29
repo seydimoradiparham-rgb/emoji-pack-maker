@@ -1,62 +1,87 @@
 # Emoji Pack Maker
 
-A modular Telegram bot for turning batches of animated TGS files into Telegram custom emoji packs.
+A modular, serverless Telegram bot that collects animated **TGS** files and creates a Telegram **custom emoji** pack.
 
-> **Project status:** Planning / initial scaffold. The bot is not deployed yet.
+> **Status:** Initial implementation committed. It still needs a Telegram bot token, Cloudflare deployment, and an end-to-end test before it is production-ready.
 
-## Initial workflow
+## User flow
 
-1. A user starts a new pack with `/newpack`.
-2. The bot asks for the pack title and collects TGS files across one or more messages.
-3. The user sends `/done` when uploads are complete.
-4. The bot validates the files and reports any rejected items.
-5. The bot creates the custom emoji pack through the supported Telegram Bot API methods.
-6. The bot returns the resulting pack link and a processing summary.
+1. Send `/start`.
+2. Send `/newpack` and enter a pack title (1–64 characters).
+3. Send 10–200 TGS files, in one or multiple messages.
+4. Send `/done`.
+5. The bot validates the upload list, creates the pack, adds the remaining items in resumable steps, and returns the `t.me/addemoji/` link.
 
-Initial target: 10–200 TGS files per pack, subject to Telegram's current API limits and validation rules.
+Commands: `/start`, `/newpack`, `/done`, `/status`, and `/cancel`.
 
-## Planned architecture
+The first batch uses Telegram's `createNewStickerSet` method (up to 50 initial stickers); remaining items are added one at a time with `addStickerToSet`. Telegram currently allows up to 200 stickers in a custom emoji set. See the [official Bot API documentation](https://core.telegram.org/bots/api#stickers).
 
-Keep Telegram handlers, pack-building logic, storage, and deployment adapters separate so new features can be added without rewriting the core.
+## Architecture
 
-- **Bot interface:** commands, upload collection, progress and user-facing messages.
-- **Pack service:** validation, deduplication, ordering and pack creation.
-- **Telegram API adapter:** isolated calls for creating and updating sticker/emoji sets.
-- **Storage layer:** temporary file references and persistent job state.
-- **Job runner:** resumable, bounded processing suitable for serverless execution.
-- **Configuration:** environment variables only; never commit bot tokens or secrets.
+- **Cloudflare Worker:** receives Telegram webhook updates.
+- **Durable Object (SQLite-backed):** stores each user's upload session and resumes pack creation with alarms.
+- **Telegram Bot API:** reuses Telegram-hosted `file_id` values, so no separate file bucket is needed for the initial version.
+- **Small modules / adapters:** keep the bot interface, job state, and Telegram API calls isolated for future features.
 
-## Planned extensions
+The job runner deliberately processes the pack over multiple alarm executions rather than trying to add up to 200 files in one long serverless request.
 
-The design should leave room for future features such as:
+## Requirements
 
-- Multiple pack formats and pack types.
-- Pack cover / icon selection and custom ordering.
-- Previewing files before creation.
-- Renaming, adding to, or managing previously created packs where Telegram permits.
-- Per-user pack history and job history.
-- Admin tools, usage limits and access controls.
-- Multilingual messages and configurable bot branding.
-- More upload formats if supported by Telegram.
+- A Telegram bot token.
+- A Cloudflare account with Workers and Durable Objects available.
+- Node.js and npm for CLI deployment, or a Cloudflare Workers Git deployment configured to run the project's deploy script.
 
-## Development principles
+## Deploy
 
-- Build in small, testable modules.
-- Keep provider-specific and Telegram-specific behavior behind adapters.
-- Make long-running jobs resumable; do not assume one serverless invocation can process all files.
-- Validate file type, size and count before attempting pack creation.
-- Handle Telegram API errors and partial failures clearly.
-- Store secrets in the deployment platform's secret/environment-variable manager.
+1. Install dependencies: `npm install`.
+2. Set the Worker secrets (do not put real secrets in Git):
+   - `BOT_TOKEN`: token from BotFather.
+   - `WEBHOOK_SECRET`: a long random value containing only letters, numbers, underscores, and hyphens.
+3. Deploy with `npm run deploy`.
+4. Copy the deployed Worker URL, then register the Telegram webhook. Replace the placeholders and run this request from a trusted terminal:
 
-## Security
+   ```bash
+   curl -X POST "https://api.telegram.org/bot<BOT_TOKEN>/setWebhook" \
+     -d "url=https://<WORKER_HOST>/webhook" \
+     -d "secret_token=<WEBHOOK_SECRET>"
+   ```
 
-Never commit `BOT_TOKEN`, API credentials, private user files, or production environment files. Use a local `.env` file only for development and keep it ignored by Git.
+5. Open `https://<WORKER_HOST>/health`; it should return `{"ok":true,"service":"emoji-pack-maker"}`.
+6. Open the bot in Telegram and test with a small batch first.
+
+For CLI deployment, secrets can be set with `npx wrangler secret put BOT_TOKEN` and `npx wrangler secret put WEBHOOK_SECRET`. For dashboard deployment, add them as Worker secrets in the Worker settings.
+
+## Important implementation notes
+
+- The bot only accepts private-chat uploads.
+- Document uploads must have a `.tgs` filename; animated TGS stickers sent as stickers are also accepted.
+- Duplicate files are ignored using Telegram's `file_unique_id`.
+- Files larger than 64 KiB are rejected before pack creation.
+- A custom emoji set requires an owner user ID. The bot creates the set for the user who started the conversation.
+- Telegram validates the actual sticker payload. A rejected item can be skipped during the add phase; the final summary reports failures.
+- If the initial `createNewStickerSet` call fails, the job stops and reports the error.
+- Do not commit `.dev.vars`, bot tokens, webhook secrets, or real user files.
+
+## Local development
+
+Copy `.dev.vars.example` to `.dev.vars`, fill in test credentials, then run:
+
+```bash
+npm install
+npm run typecheck
+npm run dev
+```
+
+Use a secure public HTTPS tunnel only for local webhook testing. For normal use, deploy the Worker and register its HTTPS URL.
 
 ## Roadmap
 
-- [ ] Define the runtime and serverless provider.
-- [ ] Implement bot setup and conversation state.
-- [ ] Implement TGS upload collection and `/done`.
-- [ ] Add file validation and duplicate detection.
-- [ ] Implement custom emoji pack creation and result delivery.
-- [ ] Add tests, deployment configuration and operational documentation.
+- [x] Serverless Worker and per-user Durable Object session
+- [x] TGS collection, duplicate detection, and `/done`
+- [x] Custom emoji pack creation in resumable steps
+- [ ] Add automated tests and CI
+- [ ] Add optional per-file emoji assignment
+- [ ] Add preview, ordering, and cover selection
+- [ ] Add pack history and multi-pack management
+- [ ] Add admin controls, usage limits, and localization
+- [ ] Add other formats only where Telegram's API supports them
