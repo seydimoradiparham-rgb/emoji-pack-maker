@@ -12,7 +12,7 @@ A modular, serverless Telegram bot that collects animated **TGS** files and crea
 4. Send `/done`.
 5. The bot validates the upload list, creates the pack, adds the remaining items in resumable steps, and returns the `t.me/addemoji/` link.
 
-Commands: `/start`, `/newpack`, `/done`, `/status`, and `/cancel`. Owner commands: `/admin`, `/allow`, `/deny`, `/users`, `/settext`, `/setemoji`, `/channel`, `/post`, `/button`, `/preview`, `/clearbuttons`, and `/publish`.
+Commands: `/start`, `/newpack`, `/done`, `/status`, and `/cancel`. Owner commands: `/admin`, `/allow`, `/deny`, `/users`, `/settext`, `/setemoji`, `/choosechannel`, `/channel`, `/post`, `/button`, `/preview`, `/clearbuttons`, and `/publish`.
 
 The bot creates the set with the first valid TGS file, then adds the remaining files one at a time with `addStickerToSet`. This avoids losing an entire initial batch if one file is invalid. Telegram currently allows up to 200 stickers in a custom emoji set. See the [official Bot API documentation](https://core.telegram.org/bots/api#stickers).
 
@@ -83,5 +83,6 @@ Use a secure public HTTPS tunnel only for local webhook testing. For normal use,
 - [ ] Add optional per-file emoji assignment
 - [ ] Add preview, ordering, and cover selection
 - [ ] Add pack history and multi-pack management
-- [x] Owner-only access list and initial command-based admin controls\n- [x] Channel text-post publishing with URL buttons, optional custom-emoji button icons, and button styles\n- [ ] Full visual admin dashboard and editable catalog for every bot message
+- [x] Owner-only access list and initial command-based admin controls\n- [x] Channel text-post publishing with URL buttons, optional custom-emoji button icons, and button styles
+- [x] Native Telegram channel picker with administrator/post-permission validation\n- [ ] Full visual admin dashboard and editable catalog for every bot message
 - [ ] Add other formats only where Telegram's API supports them
