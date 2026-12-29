@@ -232,16 +232,17 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/button") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
-      const value = text.slice(text.indexOf(" ") + 1);
-      const split = value.indexOf("|");
-      const label = value.slice(0, split).trim();
-      const link = value.slice(split + 1).trim();
-      const draft = await this.storage.get<{ text: string; buttons: Array<{ text: string; url: string }> }>("channelDraft");
-      if (!draft || split < 0 || !label || label.length > 64 || !/^https:\/\//i.test(link) || link.length > 2048) {
-        await this.send(userId, "فرمت: /button عنوان دکمه | https://example.com (ابتدا /post را ثبت کن)");
+      const parts = text.slice(text.indexOf(" ") + 1).split("|").map((part) => part.trim());
+      const [label, link, emojiId, styleValue] = parts;
+      const style = styleValue || undefined;
+      const draft = await this.storage.get<{ text: string; buttons: Array<{ text: string; url: string; icon_custom_emoji_id?: string; style?: string }> }>("channelDraft");
+      if (!draft || parts.length < 2 || !label || label.length > 64 || !link || !/^https:\/\//i.test(link) || link.length > 2048 ||
+          (emojiId && !/^\d{5,30}$/.test(emojiId)) ||
+          (style && !["primary", "success", "danger"].includes(style))) {
+        await this.send(userId, "فرمت: /button عنوان | https://example.com | CUSTOM_EMOJI_ID اختیاری | primary/success/danger اختیاری");
         return;
       }
-      draft.buttons.push({ text: label, url: link });
+      draft.buttons.push({ text: label, url: link, ...(emojiId ? { icon_custom_emoji_id: emojiId } : {}), ...(style ? { style } : {}) });
       await this.storage.put("channelDraft", draft);
       await this.send(userId, "🟢 دکمه اضافه شد. تعداد دکمه‌ها: " + draft.buttons.length + "\nبرای انتشار /publish را بزن.");
       return;
@@ -249,7 +250,7 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/publish") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
-      const draft = await this.storage.get<{ text: string; buttons: Array<{ text: string; url: string }> }>("channelDraft");
+      const draft = await this.storage.get<{ text: string; buttons: Array<{ text: string; url: string; icon_custom_emoji_id?: string; style?: string }> }>("channelDraft");
       const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
       const response = await access.fetch("https://access.internal/config");
       const { config } = await response.json() as { config: Record<string, unknown> };
@@ -263,7 +264,7 @@ export class UserSession extends DurableObject<Env> {
           chat_id: channel,
           text: draft.text,
           disable_web_page_preview: false,
-          ...(draft.buttons.length ? { reply_markup: { inline_keyboard: draft.buttons.map((button) => [{ text: button.text, url: button.url }]) } } : {}),
+          ...(draft.buttons.length ? { reply_markup: { inline_keyboard: draft.buttons.map((button) => [{ text: button.text, url: button.url, ...(button.icon_custom_emoji_id ? { icon_custom_emoji_id: button.icon_custom_emoji_id } : {}), ...(button.style ? { style: button.style } : {}) }]) } } : {}),
         });
         await this.storage.delete("channelDraft");
         await this.send(userId, "🟢 پست با هویت کانال منتشر شد.");
@@ -275,7 +276,7 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/admin") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
-      await this.send(userId, "⚙️ پنل مدیریت\n\n👥 دسترسی کاربران\n/allow 123456789 — افزودن کاربر\n/deny 123456789 — حذف کاربر\n/users — فهرست کاربران\n\n✍️ محتوا و ایموجی\n/settext welcome|متن — ویرایش متن خوش‌آمدگویی\n/setemoji welcome|ID — شناسه ایموجی پریمیوم\n\n📣 انتشار کانال\n/channel @name — انتخاب کانال\n/post متن — ساخت پیش‌نویس\n/button عنوان | URL — افزودن دکمه لینک\n/publish — انتشار پست\n\nشناسه مالک: " + OWNER_ID);
+      await this.send(userId, "⚙️ پنل مدیریت\n\n👥 دسترسی کاربران\n/allow 123456789 — افزودن کاربر\n/deny 123456789 — حذف کاربر\n/users — فهرست کاربران\n\n✍️ محتوا و ایموجی\n/settext welcome|متن — ویرایش متن خوش‌آمدگویی\n/setemoji welcome|ID — شناسه ایموجی پریمیوم\n\n📣 انتشار کانال\n/channel @name — انتخاب کانال\n/post متن — ساخت پیش‌نویس\n/button عنوان | URL | EmojiID | style — افزودن دکمه\n/publish — انتشار پست\n\nشناسه مالک: " + OWNER_ID);
       return;
     }
 
