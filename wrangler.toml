@@ -9,6 +9,14 @@ enabled = true
 name = "SESSIONS"
 class_name = "UserSession"
 
+[[durable_objects.bindings]]
+name = "ACCESS"
+class_name = "AccessControl"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["UserSession"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["AccessControl"]
