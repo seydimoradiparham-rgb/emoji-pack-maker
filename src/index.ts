@@ -658,7 +658,7 @@ export class UserSession extends DurableObject<Env> {
         "", "ℹ️ راهنمای بیشتر",
         "/help — نمایش این راهنما",
         "دستورهای مدیریتی فقط برای مالک بات فعال‌اند؛ /admin را ببین."
-      ].join("\\n");
+      ].join("\n");
       await this.send(userId, helpText);
       return;
     }
