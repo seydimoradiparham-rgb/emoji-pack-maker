@@ -14,14 +14,14 @@ A modular, serverless Telegram bot that collects animated **TGS** files and crea
 
 Commands: `/start`, `/newpack`, `/done`, `/status`, and `/cancel`.
 
-The first batch uses Telegram's `createNewStickerSet` method (up to 50 initial stickers); remaining items are added one at a time with `addStickerToSet`. Telegram currently allows up to 200 stickers in a custom emoji set. See the [official Bot API documentation](https://core.telegram.org/bots/api#stickers).
+The bot creates the set with the first valid TGS file, then adds the remaining files one at a time with `addStickerToSet`. This avoids losing an entire initial batch if one file is invalid. Telegram currently allows up to 200 stickers in a custom emoji set. See the [official Bot API documentation](https://core.telegram.org/bots/api#stickers).
 
 ## Architecture
 
 - **Cloudflare Worker:** receives Telegram webhook updates.
 - **Durable Object (SQLite-backed):** stores each user's upload session and resumes pack creation with alarms.
 - **Telegram Bot API:** reuses Telegram-hosted `file_id` values, so no separate file bucket is needed for the initial version.
-- **Small modules / adapters:** keep the bot interface, job state, and Telegram API calls isolated for future features.
+- **TypeScript modules:** `src/index.ts` handles webhook/session flow, `src/telegram.ts` wraps Bot API calls, `src/validation.ts` validates commands and TGS messages, and `src/types.ts` contains shared types.
 
 The job runner deliberately processes the pack over multiple alarm executions rather than trying to add up to 200 files in one long serverless request.
 
