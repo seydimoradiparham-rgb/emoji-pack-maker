@@ -79,17 +79,18 @@ export class UserSession extends DurableObject<Env> {
       }
 
       session.lastError = error instanceof Error ? error.message : "Unknown error";
-      if (session.nextIndex === 0) {
-        const owner = await this.storage.get<number>("ownerId");
-        await this.storage.put("session", { state: "idle" } satisfies Session);
-        if (owner) {
-          await this.send(owner, `تلگرام نتونست پک رو ایجاد کنه.\nخطا: ${session.lastError}\n\nفایل‌ها رو بررسی کن و دوباره تلاش کن.`);
-        }
-        await this.storage.deleteAlarm();
-        return;
-      }
       session.failed += 1;
       session.nextIndex += 1;
+      if (!session.created && session.nextIndex >= session.stickers.length) {
+        const owner = await this.storage.get<number>("ownerId");
+        await this.storage.put("session", { state: "idle" } satisfies Session);
+        await this.storage.deleteAlarm();
+        if (owner) {
+          await this.send(owner,
+            "تلگرام هیچ‌کدام از فایل‌ها رو برای ساخت پک قبول نکرد. فایل‌های TGS رو بررسی کن و دوباره تلاش کن.");
+        }
+        return;
+      }
       await this.storage.put("session", session);
       await this.storage.setAlarm(Date.now() + 1000);
     }
@@ -169,6 +170,7 @@ export class UserSession extends DurableObject<Env> {
         stickers: current.stickers,
         setName,
         nextIndex: 0,
+        created: false,
         failed: 0,
       };
       await this.storage.put("session", job);
@@ -242,20 +244,21 @@ export class UserSession extends DurableObject<Env> {
       return;
     }
 
-    if (job.nextIndex === 0) {
-      const firstBatch = job.stickers.slice(0, 50).map((item) => ({
-        sticker: item.fileId,
-        format: "animated",
-        emoji_list: [item.emoji || "😀"],
-      }));
+    if (!job.created) {
+      const item = job.stickers[job.nextIndex];
       await telegram<boolean>(this.env.BOT_TOKEN, "createNewStickerSet", {
         user_id: owner,
         name: job.setName,
         title: job.title,
         sticker_type: "custom_emoji",
-        stickers: firstBatch,
+        stickers: [{
+          sticker: item.fileId,
+          format: "animated",
+          emoji_list: [item.emoji || "😀"],
+        }],
       });
-      job.nextIndex = firstBatch.length;
+      job.created = true;
+      job.nextIndex += 1;
       await this.storage.put("session", job);
       if (job.nextIndex < job.stickers.length) {
         await this.storage.setAlarm(Date.now() + 1000);
