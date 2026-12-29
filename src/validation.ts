@@ -1,4 +1,10 @@
-import type { TelegramMessage } from "./types.ts";
+import type { TelegramMessage, TelegramUpdate } from "./types.ts";
+
+export function isValidUpdate(value: unknown): value is TelegramUpdate {
+  if (typeof value !== "object" || value === null) return false;
+  const update = value as Record<string, unknown>;
+  return Number.isSafeInteger(update.update_id) && (update.update_id as number) >= 0;
+}
 
 export function cleanCommand(text: string): string {
   return text.trim().split(/\s+/, 1)[0].split("@", 1)[0].toLowerCase();
