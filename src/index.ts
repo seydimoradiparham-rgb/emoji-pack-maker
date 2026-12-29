@@ -239,8 +239,8 @@ export class UserSession extends DurableObject<Env> {
     if (text && !command && userId === OWNER_ID) {
       const normalizeMenuLabel = (value: string) => value
         .normalize("NFKC")
-        .replace(/[\\p{Extended_Pictographic}\\uFE0E\\uFE0F\\u200D]/gu, "")
-        .replace(/[^\\p{L}\\p{N}]+/gu, "")
+        .replace(/[\p{Extended_Pictographic}\uFE0E\uFE0F\u200D]/gu, "")
+        .replace(/[^\p{L}\p{N}]+/gu, "")
         .toLocaleLowerCase("fa");
       const aliases: Record<string, string[]> = {
         newpack: ["ساخت پک جدید", "ساخت پک", "پک جدید"],
