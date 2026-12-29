@@ -152,13 +152,13 @@ export class UserSession extends DurableObject<Env> {
     const userId = message.from.id;
     if (message.chat_shared) {
       const shared = message.chat_shared;
-      if (userId !== OWNER_ID || shared.request_id !== 73117) return Response.json({ ok: true, ignored: true });
+      if (userId !== OWNER_ID || shared.request_id !== 73117) return;
       try {
         const me = await telegram<{ id: number }>(this.env.BOT_TOKEN, "getMe", {});
         const member = await telegram<{ status: string; can_post_messages?: boolean }>(this.env.BOT_TOKEN, "getChatMember", { chat_id: shared.chat_id, user_id: me.id });
         if ((member.status !== "administrator" && member.status !== "creator") || (member.status === "administrator" && member.can_post_messages === false)) {
           await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "🔴 بات در این کانال مدیر نیست یا مجوز ارسال پست ندارد. دسترسی‌ها را اصلاح کن و دوباره انتخاب کن." });
-          return Response.json({ ok: true });
+          return;
         }
         const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
         await access.fetch("https://access.internal/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorId: userId, patch: { channel: String(shared.chat_id), channel_title: shared.title ?? shared.username ?? String(shared.chat_id) } }) });
@@ -166,7 +166,7 @@ export class UserSession extends DurableObject<Env> {
       } catch {
         await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "🔴 بررسی کانال ناموفق بود. مطمئن شو بات مدیر کانال است و دوباره تلاش کن." });
       }
-      return Response.json({ ok: true });
+      return;
     }
     const text = message.text?.trim() ?? "";
     const command = text.startsWith("/") ? cleanCommand(text) : "";
