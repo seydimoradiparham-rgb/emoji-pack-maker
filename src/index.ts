@@ -202,7 +202,12 @@ export class UserSession extends DurableObject<Env> {
   async fetch(request: Request): Promise<Response> {
     if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
     const update = await request.json() as TelegramUpdate;
+    const lastUpdateId = await this.storage.get<number>("lastUpdateId");
+    if (typeof lastUpdateId === "number" && update.update_id <= lastUpdateId) {
+      return Response.json({ ok: true, duplicate: true });
+    }
     await this.handleUpdate(update);
+    await this.storage.put("lastUpdateId", update.update_id);
     return Response.json({ ok: true });
   }
 
