@@ -88,3 +88,8 @@ Use a secure public HTTPS tunnel only for local webhook testing. For normal use,
 - [x] Native Telegram channel picker with administrator/post-permission validation
 - [ ] Full visual admin dashboard and editable catalog for every bot message
 - [ ] Add other formats only where Telegram's API supports them
+
+
+## Interactive owner editor
+
+The owner can send `/editor` to open a guided Telegram inline-keyboard editor. Choose bot messages or reply-menu buttons, inspect the currently configured value (or built-in default), then select the exact field to change. Text, custom emoji IDs, and menu button styles are edited in separate guided steps. The channel-post section also lets the owner replace the current draft text. `/editmessage` and `/editmenu` remain available for advanced/manual use.
