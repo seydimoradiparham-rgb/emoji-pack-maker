@@ -457,8 +457,7 @@ export class UserSession extends DurableObject<Env> {
         title,
         stickers: [],
       } satisfies Session);
-      await this.send(userId,
-        "حالا فایل‌های TGS رو بفرست؛ می‌تونی در چند پیام ارسال کنی.\nحداقل ۱ و حداکثر ۲۰۰ فایل. وقتی تموم شد /done رو بفرست.");
+      await this.sendConfigured(userId, "collecting", "حالا فایل‌های TGS رو بفرست؛ می‌تونی در چند پیام ارسال کنی.\nحداقل ۱ و حداکثر ۲۰۰ فایل. وقتی تموم شد /done رو بفرست.");
       return;
     }
 
