@@ -186,7 +186,7 @@ export class UserSession extends DurableObject<Env> {
         const fallback:Record<string,string> = {welcome:"✨ به Emoji Pack Maker خوش اومدی!\n\nبرای ساخت پک /newpack رو بزن.",ask_title:"اسم پک رو بفرست. عنوان باید بین ۱ تا ۶۴ کاراکتر باشه.",invalid_title:"عنوان نامعتبره؛ یک عنوان ۱ تا ۶۴ کاراکتری بفرست.",collecting:"حالا فایل‌های TGS رو بفرست؛ وقتی تموم شد /done رو بفرست.",idle_prompt:"برای شروع ساخت پک /newpack رو بزن.",newpack:"/newpack",status:"/status",cancel:"/cancel",admin:"/admin"};
         const current = typeof config[textKey] === "string" && config[textKey] ? String(config[textKey]) : fallback[key]; const emoji = typeof config[emojiKey] === "string" && config[emojiKey] ? String(config[emojiKey]) : "تنظیم نشده"; const style = typeof config["menu_style_" + key] === "string" ? String(config["menu_style_" + key]) : "primary";
         await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id});
-        await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"نسخه فعلی:\n\n"+current+"\n\nایموجی فعلی: "+emoji+(menu ? "\nرنگ دکمه: "+style : "")+"\n\nمتن و ایموجی را با هم و در یک پیام بفرست. اگر ایموجی سفارشی پریمیوم می‌خواهی، آن را مستقیماً داخل همین پیام قرار بده. برای حذف ایموجی سفارشی، پیام را بدون آن بفرست.",reply_markup:{inline_keyboard:[[ {text:"✏️ ویرایش متن + ایموجی",callback_data:"editor:field:"+(menu?"menu_label:":"message_text:")+key} ],...(menu ? [[{text:"🎨 رنگ دکمه",callback_data:"editor:field:menu_style:"+key}]] : []),[{text:"↩️ برگشت",callback_data:"editor:"+group}]]}}); return;
+        await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"نسخه فعلی:\n\n"+current+"\n\nایموجی‌های سفارشی فعلی هم داخل متن ذخیره می‌شوند.\n\nمتن جدید را همراه ایموجی(های) پریمیوم در یک پیام بفرست؛ نیازی به ارسال شناسه نیست."+(menu ? "\nرنگ دکمه: "+style : ""),reply_markup:{inline_keyboard:[[ {text:"✏️ ویرایش متن + ایموجی",callback_data:"editor:field:"+(menu?"menu_label:":"message_text:")+key} ],...(menu ? [[{text:"🎨 رنگ دکمه",callback_data:"editor:field:menu_style:"+key}]] : []),[{text:"↩️ برگشت",callback_data:"editor:"+group}]]}}); return;
       }
       if (action.startsWith("field:")) { const [,field,key] = action.split(":"); await this.storage.put("editorState",{target:key,field}); const prompts:Record<string,string>={message_text:"متن جدید را در پیام بعدی بفرست.",message_emoji:"شناسه ایموجی سفارشی را بفرست؛ برای حذف «حذف» را بفرست.",menu_label:"عنوان جدید دکمه را بفرست.",menu_emoji:"شناسه ایموجی سفارشی را بفرست؛ برای حذف «حذف» را بفرست.",menu_style:"یکی از این رنگ‌ها را بفرست: primary ، success یا danger."}; await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id}); await this.send(userId,prompts[field] ?? "مقدار جدید را بفرست."); return; }
       await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id }); return;
@@ -421,6 +421,7 @@ export class UserSession extends DurableObject<Env> {
           chat_id: channel,
           text: draft.text,
         ...(draft.entities?.length ? { entities: draft.entities } : {}),
+        ...(draft.entities?.length ? { entities: draft.entities } : {}),
           disable_web_page_preview: false,
           ...(draft.buttons.length ? { reply_markup: { inline_keyboard: draft.buttons.map((button) => [{ text: button.text, url: button.url, ...(button.icon_custom_emoji_id ? { icon_custom_emoji_id: button.icon_custom_emoji_id } : {}), ...(button.style ? { style: button.style } : {}) }]) } } : {}),
         });
@@ -434,7 +435,30 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/admin") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
-      await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "⚙️ پنل مدیریت\\n\\nاز دکمه‌های زیر برای مدیریت و ویرایش استفاده کن.\\n\\n👥 دسترسی کاربران\\n/allow 123456789 — افزودن کاربر\\n/deny 123456789 — حذف کاربر\\n/users — فهرست کاربران\\n\\n✍️ ویرایش محتوا و ایموجی\\nبرای ویرایش تعاملی، دکمه «ویرایشگر حرفه‌ای» را بزن.\\n\\n📣 انتشار کانال\\n/choosechannel — انتخاب کانال از فهرست\\n/channel @name — انتخاب دستی کانال\\n/post متن — ساخت پیش‌نویس\\n/button عنوان | URL | EmojiID | style — دکمه پست با ایموجی و رنگ\\n/draft — وضعیت کانال و پیش‌نویس\\n/preview — پیش‌نمایش پست\\n/clearbuttons — پاک‌کردن دکمه‌ها\\n/publish — انتشار پست\\n\\nشناسه مالک: " + OWNER_ID, reply_markup: { inline_keyboard: [[{ text: "🧩 باز کردن ویرایشگر حرفه‌ای", callback_data: "editor:home" }]] } });
+      const adminText = [
+        "⚙️ پنل مدیریت",
+        "",
+        "👥 دسترسی کاربران",
+        "/allow 123456789 — افزودن کاربر",
+        "/deny 123456789 — حذف کاربر",
+        "/users — فهرست کاربران",
+        "",
+        "✍️ ویرایش محتوا و ایموجی",
+        "برای ویرایش تعاملی، دکمه «ویرایشگر حرفه‌ای» را بزن.",
+        "",
+        "📣 انتشار کانال",
+        "/choosechannel — انتخاب کانال از فهرست",
+        "/channel @name — انتخاب دستی کانال",
+        "/post متن — ساخت پیش‌نویس",
+        "/button عنوان | URL | EmojiID | style — دکمه پست با ایموجی و رنگ",
+        "/draft — وضعیت کانال و پیش‌نویس",
+        "/preview — پیش‌نمایش پست",
+        "/clearbuttons — پاک‌کردن دکمه‌ها",
+        "/publish — انتشار پست",
+        "",
+        "شناسه مالک: " + OWNER_ID
+      ].join("\n");
+      await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: adminText, reply_markup: { inline_keyboard: [[{ text: "🧩 باز کردن ویرایشگر حرفه‌ای", callback_data: "editor:home" }]] } });
       return;
     }
 
@@ -732,24 +756,23 @@ export class UserSession extends DurableObject<Env> {
 
   private async sendConfigured(chatId: number, key: string, fallback: string): Promise<void> {
     let value = fallback;
-    let emojiId: string | undefined;
+    let entities: Array<{type:string;offset:number;length:number;custom_emoji_id?:string}> = [];
     try {
       const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
       const response = await access.fetch("https://access.internal/config");
       const data = await response.json() as { config?: Record<string, unknown> };
       const configured = data.config?.["text_" + key];
       if (typeof configured === "string" && configured.length > 0) value = configured;
-      const configuredEmoji = data.config?.["emoji_" + key];
-      if (typeof configuredEmoji === "string" && /^\\d{5,30}$/.test(configuredEmoji)) emojiId = configuredEmoji;
+      const saved = data.config?.["entities_" + key];
+      if (Array.isArray(saved)) entities = saved.filter((e): e is {type:string;offset:number;length:number;custom_emoji_id:string} => !!e && typeof e === "object" && (e as any).type === "custom_emoji" && Number.isInteger((e as any).offset) && Number.isInteger((e as any).length) && typeof (e as any).custom_emoji_id === "string");
     } catch {
       // Keep the built-in message if configuration storage is temporarily unavailable.
     }
-    const text = emojiId ? (value.startsWith("✨") ? value : "✨ " + value) : value;
     try {
       await telegram(this.env.BOT_TOKEN, "sendMessage", {
         chat_id: chatId,
-        text,
-        ...(emojiId ? { entities: [{ type: "custom_emoji", offset: 0, length: 1, custom_emoji_id: emojiId }] } : {}),
+        text: value,
+        ...(entities.length ? { entities } : {}),
         disable_web_page_preview: true,
       });
     } catch {
@@ -769,21 +792,27 @@ export class UserSession extends DurableObject<Env> {
     }
   }
 }      if (userId === OWNER_ID && editorState && text && !command) {
-       const customEmoji = message.entities?.find((entity) => entity.type === "custom_emoji" && entity.custom_emoji_id)?.custom_emoji_id;
+       const customEntities = (message.entities ?? []).filter((entity) => entity.type === "custom_emoji" && entity.custom_emoji_id).map((entity) => ({ type: "custom_emoji", offset: entity.offset, length: entity.length, custom_emoji_id: entity.custom_emoji_id }));
        if (editorState.field === "post_text") {
          const draft = await this.storage.get<{text:string;entities?:Array<{type:string;offset:number;length:number;custom_emoji_id?:string}>;buttons:Array<{text:string;url:string;icon_custom_emoji_id?:string;style?:string}>}>("channelDraft");
          if (!draft) { await this.storage.delete("editorState"); await this.send(userId,"پیش‌نویسی وجود ندارد؛ اول /post را بساز."); return; }
          draft.text = text.slice(0,3900);
-         draft.entities = message.entities?.filter((entity) => entity.type === "custom_emoji" && entity.custom_emoji_id).map((entity) => ({type:"custom_emoji",offset:entity.offset,length:entity.length,custom_emoji_id:entity.custom_emoji_id}));
+         draft.entities = customEntities;
          await this.storage.put("channelDraft",draft);
        } else {
          const menu = editorState.field.startsWith("menu_"); const key = editorState.target; const patch:Record<string,unknown>={};
-         if (editorState.field === "message_text") { patch["text_"+key] = text.slice(0,3500); patch["emoji_"+key] = customEmoji ?? ""; }
-         if (editorState.field === "menu_label") { patch["menu_text_"+key] = text.slice(0,64); patch["emoji_menu_"+key] = customEmoji ?? ""; }
+         if (editorState.field === "message_text") {
+           patch["text_"+key] = text.slice(0,3500);
+           patch["entities_"+key] = customEntities;
+         }
+         if (editorState.field === "menu_label") {
+           patch["menu_text_"+key] = text.slice(0,64);
+           patch["emoji_menu_"+key] = customEntities[0]?.custom_emoji_id ?? "";
+         }
          if (editorState.field === "menu_style") { if (!["primary","success","danger"].includes(text)) { await this.send(userId,"رنگ معتبر نیست؛ primary یا success یا danger را بفرست."); return; } patch["menu_style_"+key] = text; }
          if (Object.keys(patch).length) { const access=this.env.ACCESS.get(this.env.ACCESS.idFromName("global")); await access.fetch("https://access.internal/config",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({actorId:userId,patch})}); }
        }
-       await this.storage.delete("editorState"); await this.send(userId,"🟢 متن و ایموجی با هم ذخیره شدند. برای دیدن نتیجه /editor را باز کن."); return;
+       await this.storage.delete("editorState"); await this.send(userId,"🟢 متن و ایموجی‌های سفارشی همراه جایگاهشان ذخیره شدند."); return;
      } { DurableObject } from "cloudflare:workers";
 import type { Env, Session, TelegramUpdate } from "./types.ts";
 import { TelegramApiError, telegram } from "./telegram.ts";
