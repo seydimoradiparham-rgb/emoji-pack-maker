@@ -1,0 +1,14 @@
+name = "emoji-pack-maker"
+main = "src/index.ts"
+compatibility_date = "2026-12-29"
+
+[observability]
+enabled = true
+
+[[durable_objects.bindings]]
+name = "SESSIONS"
+class_name = "UserSession"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["UserSession"]
