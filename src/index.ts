@@ -252,17 +252,39 @@ export class UserSession extends DurableObject<Env> {
 
     if (!job.created) {
       const item = job.stickers[job.nextIndex];
-      await telegram<boolean>(this.env.BOT_TOKEN, "createNewStickerSet", {
-        user_id: owner,
-        name: job.setName,
-        title: job.title,
-        sticker_type: "custom_emoji",
-        stickers: [{
-          sticker: item.fileId,
-          format: "animated",
-          emoji_list: [item.emoji || "😀"],
-        }],
-      });
+      if (!item) {
+        await this.storage.put("session", { state: "idle" } satisfies Session);
+        await this.storage.deleteAlarm();
+        await this.send(owner, "پردازش پک متوقف شد؛ وضعیت فایل‌ها نامعتبر بود. لطفاً دوباره پک را بساز.");
+        return;
+      }
+
+      try {
+        await telegram<boolean>(this.env.BOT_TOKEN, "createNewStickerSet", {
+          user_id: owner,
+          name: job.setName,
+          title: job.title,
+          sticker_type: "custom_emoji",
+          stickers: [{
+            sticker: item.fileId,
+            format: "animated",
+            emoji_list: [item.emoji || "😀"],
+          }],
+        });
+      } catch (createError) {
+        // The API may create the set successfully while its response is lost.
+        // On the next attempt Telegram then reports that the name is occupied.
+        // Reconcile by checking our unique set name before failing the first item.
+        try {
+          await telegram(this.env.BOT_TOKEN, "getStickerSet", { name: job.setName });
+        } catch (recoveryError) {
+          if (recoveryError instanceof TelegramApiError && recoveryError.retryable) {
+            throw recoveryError;
+          }
+          throw createError;
+        }
+      }
+
       job.created = true;
       job.nextIndex += 1;
       await this.storage.put("session", job);
