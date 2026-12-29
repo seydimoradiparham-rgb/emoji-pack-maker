@@ -173,6 +173,106 @@ export class UserSession extends DurableObject<Env> {
       return;
     }
 
+    if (command === "/settext") {
+      if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
+      const value = text.slice(text.indexOf(" ") + 1);
+      const split = value.indexOf("|");
+      const key = value.slice(0, split).trim();
+      const content = value.slice(split + 1).trim();
+      if (split < 0 || !/^[a-z0-9_]{2,32}$/.test(key) || !content || content.length > 3500) {
+        await this.send(userId, "فرمت: /settext welcome|متن جدید\nکلید فقط حروف انگلیسی، عدد و _ باشد.");
+        return;
+      }
+      const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+      await access.fetch("https://access.internal/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorId: userId, patch: { ["text_" + key]: content } }) });
+      await this.send(userId, "🟢 متن «" + key + "» ذخیره شد.");
+      return;
+    }
+
+    if (command === "/setemoji") {
+      if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
+      const value = text.slice(text.indexOf(" ") + 1);
+      const split = value.indexOf("|");
+      const key = value.slice(0, split).trim();
+      const emojiId = value.slice(split + 1).trim();
+      if (split < 0 || !/^[a-z0-9_]{2,32}$/.test(key) || !/^\\d{5,30}$/.test(emojiId)) {
+        await this.send(userId, "فرمت: /setemoji welcome|CUSTOM_EMOJI_ID");
+        return;
+      }
+      const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+      await access.fetch("https://access.internal/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorId: userId, patch: { ["emoji_" + key]: emojiId } }) });
+      await this.send(userId, "🟢 شناسه ایموجی پریمیوم برای «" + key + "» ذخیره شد.");
+      return;
+    }
+
+    if (command === "/channel") {
+      if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
+      const channel = text.split(/\\s+/)[1];
+      if (!channel || !/^(@[A-Za-z0-9_]{5,}|-100\\d{5,})$/.test(channel)) {
+        await this.send(userId, "فرمت: /channel @YourChannel یا /channel -1001234567890\nبات باید در کانال مدیر و دارای مجوز ارسال پست باشد.");
+        return;
+      }
+      const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+      await access.fetch("https://access.internal/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorId: userId, patch: { channel } }) });
+      await this.send(userId, "🟢 کانال مقصد ذخیره شد: " + channel);
+      return;
+    }
+
+    if (command === "/post") {
+      if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
+      const content = text.slice(text.indexOf(" ") + 1).trim();
+      if (!content || content.length > 3900) {
+        await this.send(userId, "فرمت: /post متن پست\nسپس برای افزودن دکمه: /button عنوان | https://example.com\nو در پایان /publish");
+        return;
+      }
+      await this.storage.put("channelDraft", { text: content, buttons: [] });
+      await this.send(userId, "📝 پیش‌نویس ذخیره شد. برای افزودن دکمه لینک‌دار بفرست:\n/button عنوان دکمه | https://example.com\nبرای انتشار /publish را بزن.");
+      return;
+    }
+
+    if (command === "/button") {
+      if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
+      const value = text.slice(text.indexOf(" ") + 1);
+      const split = value.indexOf("|");
+      const label = value.slice(0, split).trim();
+      const link = value.slice(split + 1).trim();
+      const draft = await this.storage.get<{ text: string; buttons: Array<{ text: string; url: string }> }>("channelDraft");
+      if (!draft || split < 0 || !label || label.length > 64 || !/^https:\\/\\//i.test(link) || link.length > 2048) {
+        await this.send(userId, "فرمت: /button عنوان دکمه | https://example.com (ابتدا /post را ثبت کن)");
+        return;
+      }
+      draft.buttons.push({ text: label, url: link });
+      await this.storage.put("channelDraft", draft);
+      await this.send(userId, "🟢 دکمه اضافه شد. تعداد دکمه‌ها: " + draft.buttons.length + "\nبرای انتشار /publish را بزن.");
+      return;
+    }
+
+    if (command === "/publish") {
+      if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
+      const draft = await this.storage.get<{ text: string; buttons: Array<{ text: string; url: string }> }>("channelDraft");
+      const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+      const response = await access.fetch("https://access.internal/config");
+      const { config } = await response.json() as { config: Record<string, unknown> };
+      const channel = config.channel;
+      if (!draft || typeof channel !== "string") {
+        await this.send(userId, "اول کانال را با /channel @YourChannel و پیش‌نویس را با /post تنظیم کن.");
+        return;
+      }
+      try {
+        await telegram(this.env.BOT_TOKEN, "sendMessage", {
+          chat_id: channel,
+          text: draft.text,
+          disable_web_page_preview: false,
+          ...(draft.buttons.length ? { reply_markup: { inline_keyboard: draft.buttons.map((button) => [{ text: button.text, url: button.url }]) } } : {}),
+        });
+        await this.storage.delete("channelDraft");
+        await this.send(userId, "🟢 پست با هویت کانال منتشر شد.");
+      } catch (error) {
+        await this.send(userId, "🔴 انتشار ناموفق بود. مطمئن شو بات در کانال مدیر و مجوز ارسال پست دارد. خطا: " + (error instanceof Error ? error.message : "unknown"));
+      }
+      return;
+    }
+
     if (command === "/admin") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
       await this.send(userId, "⚙️ پنل مدیریت\n\n/allow 123456789 — افزودن کاربر\n/deny 123456789 — حذف کاربر\n/users — فهرست کاربران\n\nشناسه مالک: " + OWNER_ID);
