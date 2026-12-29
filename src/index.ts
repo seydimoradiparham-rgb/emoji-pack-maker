@@ -281,7 +281,12 @@ export class UserSession extends DurableObject<Env> {
     }
 
     if (command === "/start") {
-      const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));\n      const response = await access.fetch("https://access.internal/config");\n      const { config } = await response.json() as { config: Record<string, unknown> };\n      const welcome = typeof config.text_welcome === "string" ? config.text_welcome : "✨ به Emoji Pack Maker خوش اومدی!\n\nبرای ساخت پک /newpack رو بزن.\nحداقل ۱ و حداکثر ۲۰۰ فایل TGS پشتیبانی می‌شه.";\n      const emojiId = typeof config.emoji_welcome === "string" ? config.emoji_welcome : undefined;\n      await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: welcome, ...(emojiId ? { entities: [{ type: "custom_emoji", offset: 0, length: 1, custom_emoji_id: emojiId }] } : {}) });
+      const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+      const response = await access.fetch("https://access.internal/config");
+      const { config } = await response.json() as { config: Record<string, unknown> };
+      const welcome = typeof config.text_welcome === "string" ? config.text_welcome : "✨ به Emoji Pack Maker خوش اومدی!\n\nبرای ساخت پک /newpack رو بزن.\nحداقل ۱ و حداکثر ۲۰۰ فایل TGS پشتیبانی می‌شه.";
+      const emojiId = typeof config.emoji_welcome === "string" ? config.emoji_welcome : undefined;
+      await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: welcome, ...(emojiId ? { entities: [{ type: "custom_emoji", offset: 0, length: 2, custom_emoji_id: emojiId }] } : {}) });
       return;
     }
     if (command === "/newpack") {
