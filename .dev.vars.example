@@ -1,0 +1,3 @@
+# Set these as Worker secrets in production. Never commit real values.
+BOT_TOKEN=123456:replace_me
+WEBHOOK_SECRET=replace_with_a_long_random_secret
