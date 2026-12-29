@@ -68,3 +68,19 @@ test("isTgs rejects video and static stickers", () => {
     },
   }), null);
 });
+
+test("isValidUpdate accepts Telegram updates with a valid update_id", async () => {
+  const { isValidUpdate } = await import("../src/validation.ts");
+  assert.equal(isValidUpdate({ update_id: 0 }), true);
+  assert.equal(isValidUpdate({ update_id: 123, message: base }), true);
+});
+
+test("isValidUpdate rejects malformed update envelopes", async () => {
+  const { isValidUpdate } = await import("../src/validation.ts");
+  assert.equal(isValidUpdate(null), false);
+  assert.equal(isValidUpdate([]), false);
+  assert.equal(isValidUpdate({}), false);
+  assert.equal(isValidUpdate({ update_id: -1 }), false);
+  assert.equal(isValidUpdate({ update_id: 1.5 }), false);
+  assert.equal(isValidUpdate({ update_id: "12" }), false);
+});
