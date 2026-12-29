@@ -31,10 +31,12 @@ export type TelegramMessage = {
   sticker?: TelegramSticker;
   chat_shared?: { request_id: number; chat_id: number; title?: string; username?: string };
 };
+export type TelegramCallbackQuery = { id: string; from: TelegramUser; data?: string; message?: { message_id: number; chat: TelegramChat } };
 export type TelegramUpdate = {
   update_id: number;
   message?: TelegramMessage;
   edited_message?: TelegramMessage;
+  callback_query?: TelegramCallbackQuery;
 };
 export type CollectedSticker = {
   fileId: string;
