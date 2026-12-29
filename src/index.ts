@@ -493,7 +493,10 @@ export class UserSession extends DurableObject<Env> {
     if (command === "/button") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
       const parts = text.slice(text.indexOf(" ") + 1).split("|").map((part) => part.trim());
-      let label = parts[0] ?? "";\n      const link = parts[1] ?? "";\n      let emojiId = parts[2] ?? "";\n      const styleValue = parts[3] ?? "";
+      let label = parts[0] ?? "";
+      const link = parts[1] ?? "";
+      let emojiId = parts[2] ?? "";
+      const styleValue = parts[3] ?? "";
       const style = styleValue || undefined;
       const labelStart = rawText.indexOf(parts[0], rawText.indexOf(" ") + 1);
       const labelEntities = (message.entities ?? []).filter((entity) =>
