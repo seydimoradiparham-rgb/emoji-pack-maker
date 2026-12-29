@@ -151,7 +151,41 @@ export class UserSession extends DurableObject<Env> {
     const userId = message?.from?.id ?? callback?.from.id;
     if (!userId) return;
     if (callback) {
-      if (userId !== OWNER_ID || !callback.data?.startsWith("editor:")) { await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id, text: "این گزینه در دسترس نیست." }); return; }
+      if (userId !== OWNER_ID || !(callback.data?.startsWith("editor:") || callback.data?.startsWith("postflow:"))) { await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id, text: "این گزینه در دسترس نیست." }); return; }
+      if (callback.data.startsWith("postflow:")) {
+        const flowAction = callback.data.slice("postflow:".length);
+        const flow = await this.storage.get<{step:string;text:string;entities?:Array<{type:string;offset:number;length:number;custom_emoji_id?:string}>;buttons:Array<{text:string;url:string;icon_custom_emoji_id?:string;style?:string}>;style?:string;label?:string;emojiId?:string}>("postFlow");
+        if (!flow) { await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id,text:"فرایند ساخت پست منقضی شده؛ دوباره /post را بزن."}); return; }
+        if (flowAction.startsWith("color:")) {
+          const selected = flowAction.slice(6);
+          if (!["none","primary","success","danger"].includes(selected)) { await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id,text:"انتخاب نامعتبر"}); return; }
+          flow.style = selected === "none" ? undefined : selected;
+          flow.step = "button_label";
+          await this.storage.put("postFlow",flow);
+          await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id});
+          await this.send(userId,"مرحله ۳ از ۴ — عنوان دکمه را بفرست. می‌توانی ایموجی پریمیوم را مستقیم داخل عنوان قرار بدهی.");
+          return;
+        }
+        if (flowAction === "add") {
+          flow.step = "button_color";
+          flow.style = undefined;
+          flow.label = undefined;
+          flow.emojiId = undefined;
+          await this.storage.put("postFlow",flow);
+          await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id});
+          await this.send(userId,"مرحله ۲ از ۴ — رنگ دکمه را انتخاب کن:",{inline_keyboard:[[{text:"بدون رنگ",callback_data:"postflow:color:none"}],[{text:"آبی",callback_data:"postflow:color:primary"},{text:"سبز",callback_data:"postflow:color:success"},{text:"قرمز",callback_data:"postflow:color:danger"}]]});
+          return;
+        }
+        if (flowAction === "done") {
+          await this.storage.put("channelDraft",{text:flow.text,entities:flow.entities ?? [],buttons:flow.buttons});
+          await this.storage.delete("postFlow");
+          await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id});
+          await this.send(userId,"🟢 پیش‌نویس پست ذخیره شد. برای بررسی /preview و برای انتشار /publish را بزن.");
+          return;
+        }
+        await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id});
+        return;
+      }
       const action = callback.data.slice(7);
       if (action === "home") {
         await this.storage.delete("editorState");
@@ -202,6 +236,39 @@ export class UserSession extends DurableObject<Env> {
     const command = text.startsWith("/") ? cleanCommand(text) : "";
     if (userId === OWNER_ID && command === "/editor") { await this.storage.delete("editorState"); await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"🧩 ویرایشگر حرفه‌ای\nنسخه فعلی هر بخش را می‌بینی و فقط همان قسمت را تغییر می‌دهی.",reply_markup:{inline_keyboard:[[ {text:"💬 پیام‌های بات",callback_data:"editor:messages"} ],[{text:"⌨️ دکمه‌های منو",callback_data:"editor:menus"}],[{text:"📣 پیش‌نویس پست کانال",callback_data:"editor:post"}]]}}); return; }
     const editorState = await this.storage.get<{target:string;field:string}>("editorState");
+    const postFlow = userId === OWNER_ID ? await this.storage.get<{step:string;text:string;entities?:Array<{type:string;offset:number;length:number;custom_emoji_id?:string}>;buttons:Array<{text:string;url:string;icon_custom_emoji_id?:string;style?:string}>;style?:string;label?:string;emojiId?:string}>("postFlow") : undefined;
+    if (userId === OWNER_ID && postFlow && text && !command) {
+      const customEntities = (message.entities ?? []).filter((entity) => entity.type === "custom_emoji" && entity.custom_emoji_id).map((entity) => ({type:"custom_emoji",offset:entity.offset,length:entity.length,custom_emoji_id:entity.custom_emoji_id}));
+      if (postFlow.step === "text") {
+        if (rawText.length > 3900) { await this.send(userId,"متن پست حداکثر ۳۹۰۰ کاراکتر باشد. دوباره بفرست."); return; }
+        postFlow.text = rawText;
+        postFlow.entities = customEntities;
+        postFlow.step = "button_color";
+        await this.storage.put("postFlow",postFlow);
+        await this.send(userId,"🟢 مرحله ۱ از ۴ — متن پست ذخیره شد.\n\nمرحله ۲ از ۴ — رنگ دکمه را انتخاب کن:",{inline_keyboard:[[{text:"بدون رنگ",callback_data:"postflow:color:none"}],[{text:"آبی",callback_data:"postflow:color:primary"},{text:"سبز",callback_data:"postflow:color:success"},{text:"قرمز",callback_data:"postflow:color:danger"}]]});
+        return;
+      }
+      if (postFlow.step === "button_label") {
+        const emoji = customEntities[0];
+        const label = emoji ? rawText.slice(0,emoji.offset) + rawText.slice(emoji.offset + emoji.length) : rawText;
+        if (!label.trim() || label.length > 64) { await this.send(userId,"عنوان دکمه باید بین ۱ تا ۶۴ کاراکتر باشد. دوباره بفرست."); return; }
+        postFlow.label = label.trim();
+        postFlow.emojiId = emoji?.custom_emoji_id;
+        postFlow.step = "button_url";
+        await this.storage.put("postFlow",postFlow);
+        await this.send(userId,"مرحله ۴ از ۴ — لینک دکمه را بفرست. لینک باید با https:// شروع شود.");
+        return;
+      }
+      if (postFlow.step === "button_url") {
+        if (!/^https:\/\/\S+$/i.test(text) || text.length > 2048) { await this.send(userId,"لینک معتبر نیست. یک لینک کامل با https:// بفرست."); return; }
+        if (postFlow.buttons.length >= 8) { await this.send(userId,"حداکثر ۸ دکمه می‌توانی بسازی."); return; }
+        postFlow.buttons.push({text:postFlow.label ?? "لینک",url:text,...(postFlow.emojiId ? {icon_custom_emoji_id:postFlow.emojiId} : {}),...(postFlow.style ? {style:postFlow.style} : {})});
+        postFlow.step = "after_button";
+        await this.storage.put("postFlow",postFlow);
+        await this.send(userId,"🟢 دکمه ذخیره شد. دکمه دیگری هم می‌خواهی؟",{inline_keyboard:[[{text:"➕ افزودن دکمه دیگر",callback_data:"postflow:add"}],[{text:"✅ پایان و ذخیره پست",callback_data:"postflow:done"}]]});
+        return;
+      }
+    }
     if (userId === OWNER_ID && editorState && text && !command) {
       const customEntities = (message.entities ?? []).filter((entity) => entity.type === "custom_emoji" && entity.custom_emoji_id).map((entity) => ({ type: "custom_emoji", offset: entity.offset, length: entity.length, custom_emoji_id: entity.custom_emoji_id }));
       if (editorState.field === "post_text") {
@@ -367,12 +434,16 @@ export class UserSession extends DurableObject<Env> {
     if (command === "/post") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
       const content = rawText.slice(rawText.indexOf(" ") + 1).trim();
-      if (!content || content.length > 3900) {
-        await this.send(userId, "فرمت: /post متن پست\nسپس برای افزودن دکمه: /button عنوان | https://example.com\nو در پایان /publish");
-        return;
+      if (content.length > 3900) { await this.send(userId,"متن پست حداکثر ۳۹۰۰ کاراکتر باشد."); return; }
+      await this.storage.delete("editorState");
+      await this.storage.put("postFlow",{step:"text",text:content,entities:(message.entities ?? []).filter((entity) => entity.type === "custom_emoji" && entity.custom_emoji_id).map((entity) => ({type:"custom_emoji",offset:entity.offset - (rawText.indexOf(" ") + 1),length:entity.length,custom_emoji_id:entity.custom_emoji_id})),buttons:[]});
+      if (content) {
+        const flow = await this.storage.get<{step:string;text:string;entities?:Array<{type:string;offset:number;length:number;custom_emoji_id?:string}>;buttons:Array<{text:string;url:string;icon_custom_emoji_id?:string;style?:string}>}>("postFlow");
+        if (flow) { flow.step = "button_color"; await this.storage.put("postFlow",flow); }
+        await this.send(userId,"🟢 مرحله ۱ از ۴ — متن پست ذخیره شد.\n\nمرحله ۲ از ۴ — رنگ دکمه را انتخاب کن:",{inline_keyboard:[[{text:"بدون رنگ",callback_data:"postflow:color:none"}],[{text:"آبی",callback_data:"postflow:color:primary"},{text:"سبز",callback_data:"postflow:color:success"},{text:"قرمز",callback_data:"postflow:color:danger"}]]});
+      } else {
+        await this.send(userId,"مرحله ۱ از ۴ — متن پست را بفرست. ایموجی‌های پریمیوم را مستقیم داخل متن قرار بده.");
       }
-      await this.storage.put("channelDraft", { text: content, buttons: [] });
-      await this.send(userId, "📝 پیش‌نویس ذخیره شد. برای افزودن دکمه لینک‌دار بفرست:\n/button عنوان دکمه | https://example.com\nبرای انتشار /publish را بزن.");
       return;
     }
 
