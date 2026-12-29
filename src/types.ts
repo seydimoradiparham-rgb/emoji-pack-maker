@@ -50,6 +50,7 @@ export type Session =
       stickers: CollectedSticker[];
       setName: string;
       nextIndex: number;
+      created: boolean;
       failed: number;
       lastError?: string;
     };
