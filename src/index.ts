@@ -444,7 +444,7 @@ export class UserSession extends DurableObject<Env> {
       const parts = text.slice(text.indexOf(" ") + 1).split("|").map((part) => part.trim());
       const [label, link, emojiId, styleValue] = parts;
       const style = styleValue || undefined;
-      const draft = await this.storage.get<{ text: string; buttons: Array<{ text: string; url: string; icon_custom_emoji_id?: string; style?: string }> }>("channelDraft");
+      const draft = await this.storage.get<{ text: string; entities?: Array<{ type: string; offset: number; length: number; custom_emoji_id?: string }>; buttons: Array<{ text: string; url: string; icon_custom_emoji_id?: string; style?: string }> }>("channelDraft");
       if (!draft || draft.buttons.length >= 8 || parts.length < 2 || !label || label.length > 64 || !link || !/^https:\/\//i.test(link) || link.length > 2048 ||
           (emojiId && !/^\d{5,30}$/.test(emojiId)) ||
           (style && !["primary", "success", "danger"].includes(style))) {
@@ -459,7 +459,7 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/draft") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
-      const draft = await this.storage.get<{ text: string; buttons: Array<{ text: string; url: string }> }>("channelDraft");
+      const draft = await this.storage.get<{ text: string; entities?: Array<{ type: string; offset: number; length: number; custom_emoji_id?: string }>; buttons: Array<{ text: string; url: string }> }>("channelDraft");
       const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
       const response = await access.fetch("https://access.internal/config");
       const { config } = await response.json() as { config: Record<string, unknown> };
@@ -471,7 +471,7 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/preview") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
-      const draft = await this.storage.get<{ text: string; buttons: Array<{ text: string; url: string; icon_custom_emoji_id?: string; style?: string }> }>("channelDraft");
+      const draft = await this.storage.get<{ text: string; entities?: Array<{ type: string; offset: number; length: number; custom_emoji_id?: string }>; buttons: Array<{ text: string; url: string; icon_custom_emoji_id?: string; style?: string }> }>("channelDraft");
       if (!draft) { await this.send(userId, "پیش‌نویسی وجود ندارد. ابتدا /post را بفرست."); return; }
       await telegram(this.env.BOT_TOKEN, "sendMessage", {
         chat_id: userId,
@@ -484,7 +484,7 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/clearbuttons") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
-      const draft = await this.storage.get<{ text: string; buttons: Array<{ text: string; url: string }> }>("channelDraft");
+      const draft = await this.storage.get<{ text: string; entities?: Array<{ type: string; offset: number; length: number; custom_emoji_id?: string }>; buttons: Array<{ text: string; url: string }> }>("channelDraft");
       if (!draft) { await this.send(userId, "پیش‌نویسی وجود ندارد."); return; }
       draft.buttons = [];
       await this.storage.put("channelDraft", draft);
@@ -494,7 +494,7 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/publish") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
-      const draft = await this.storage.get<{ text: string; buttons: Array<{ text: string; url: string; icon_custom_emoji_id?: string; style?: string }> }>("channelDraft");
+      const draft = await this.storage.get<{ text: string; entities?: Array<{ type: string; offset: number; length: number; custom_emoji_id?: string }>; buttons: Array<{ text: string; url: string; icon_custom_emoji_id?: string; style?: string }> }>("channelDraft");
       const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
       const response = await access.fetch("https://access.internal/config");
       const { config } = await response.json() as { config: Record<string, unknown> };
