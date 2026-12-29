@@ -18,6 +18,23 @@ export class AccessControl extends DurableObject<Env> {
       return Response.json({ allowed: users.includes(userId), owner: false });
     }
 
+    if (request.method === "GET" && url.pathname === "/config") {
+      const config = await this.ctx.storage.get<Record<string, unknown>>("config") ?? {};
+      return Response.json({ config });
+    }
+
+    if (request.method === "POST" && url.pathname === "/config") {
+      const body = await request.json() as { actorId?: number; patch?: Record<string, unknown> };
+      if (body.actorId !== OWNER_ID) return new Response("Forbidden", { status: 403 });
+      if (!body.patch || typeof body.patch !== "object" || Array.isArray(body.patch)) {
+        return Response.json({ ok: false, error: "Invalid config" }, { status: 400 });
+      }
+      const current = await this.ctx.storage.get<Record<string, unknown>>("config") ?? {};
+      const next = { ...current, ...body.patch };
+      await this.ctx.storage.put("config", next);
+      return Response.json({ ok: true, config: next });
+    }
+
     if (request.method === "GET" && url.pathname === "/users") {
       const users = await this.ctx.storage.get<number[]>("allowedUsers") ?? [];
       return Response.json({ users: [...users].sort((a, b) => a - b) });
