@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env, Session, TelegramUpdate } from "./types.ts";
 import { TelegramApiError, telegram } from "./telegram.ts";
-import { cleanCommand, isTgs, safeTitle } from "./validation.ts";
+import { cleanCommand, isTgs, isValidUpdate, safeTitle } from "./validation.ts";
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -26,7 +26,9 @@ export default {
 
     let update: TelegramUpdate;
     try {
-      update = await request.json() as TelegramUpdate;
+      const body: unknown = await request.json();
+      if (!isValidUpdate(body)) return new Response("Invalid Telegram update", { status: 400 });
+      update = body;
     } catch {
       return new Response("Invalid JSON", { status: 400 });
     }
