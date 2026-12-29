@@ -309,7 +309,7 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/admin") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
-      await this.send(userId, "⚙️ پنل مدیریت\n\n👥 دسترسی کاربران\n/allow 123456789 — افزودن کاربر\n/deny 123456789 — حذف کاربر\n/users — فهرست کاربران\n\n✍️ محتوا و ایموجی\n/settext welcome|متن — ویرایش متن خوش‌آمدگویی\n/setemoji welcome|ID — شناسه ایموجی پریمیوم\n\n📣 انتشار کانال\n/channel @name — انتخاب کانال\n/post متن — ساخت پیش‌نویس\n/button عنوان | URL | EmojiID | style — افزودن دکمه\n/preview — پیش‌نمایش پست\n/clearbuttons — پاک‌کردن دکمه‌ها\n/publish — انتشار پست\n\nشناسه مالک: " + OWNER_ID);
+      await this.send(userId, "⚙️ پنل مدیریت\n\n👥 دسترسی کاربران\n/allow 123456789 — افزودن کاربر\n/deny 123456789 — حذف کاربر\n/users — فهرست کاربران\n\n✍️ محتوا و ایموجی\n/settext welcome|متن — ویرایش متن خوش‌آمدگویی\n/setemoji welcome|ID — ایموجی خوش‌آمد\n/setemoji menu_newpack|ID — ایموجی دکمه منو\n\n📣 انتشار کانال\n/channel @name — انتخاب کانال\n/post متن — ساخت پیش‌نویس\n/button عنوان | URL | EmojiID | style — افزودن دکمه\n/preview — پیش‌نمایش پست\n/clearbuttons — پاک‌کردن دکمه‌ها\n/publish — انتشار پست\n\nشناسه مالک: " + OWNER_ID);
       return;
     }
 
@@ -319,7 +319,22 @@ export class UserSession extends DurableObject<Env> {
       const { config } = await response.json() as { config: Record<string, unknown> };
       const welcome = typeof config.text_welcome === "string" ? config.text_welcome : "✨ به Emoji Pack Maker خوش اومدی!\n\nبرای ساخت پک /newpack رو بزن.\nحداقل ۱ و حداکثر ۲۰۰ فایل TGS پشتیبانی می‌شه.";
       const emojiId = typeof config.emoji_welcome === "string" ? config.emoji_welcome : undefined;
-      await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: welcome, ...(emojiId && welcome.startsWith("✨") ? { entities: [{ type: "custom_emoji", offset: 0, length: 1, custom_emoji_id: emojiId }] } : {}) });
+      const menuButton = (text: string, key: string, style: string) => ({
+        text,
+        style,
+        ...(typeof config["emoji_menu_" + key] === "string" ? { icon_custom_emoji_id: config["emoji_menu_" + key] } : {}),
+      });
+      const keyboard = [
+        [menuButton("/newpack", "newpack", "success"), menuButton("/status", "status", "primary")],
+        [menuButton("/cancel", "cancel", "danger")],
+        ...(userId === OWNER_ID ? [[menuButton("/admin", "admin", "primary")]] : []),
+      ];
+      await telegram(this.env.BOT_TOKEN, "sendMessage", {
+        chat_id: userId,
+        text: welcome,
+        ...(emojiId && welcome.startsWith("✨") ? { entities: [{ type: "custom_emoji", offset: 0, length: 1, custom_emoji_id: emojiId }] } : {}),
+        reply_markup: { keyboard, resize_keyboard: true, is_persistent: true },
+      });
       return;
     }
     if (command === "/newpack") {
