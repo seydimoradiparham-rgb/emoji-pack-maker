@@ -681,16 +681,29 @@ export class UserSession extends DurableObject<Env> {
 
   private async sendConfigured(chatId: number, key: string, fallback: string): Promise<void> {
     let value = fallback;
+    let emojiId: string | undefined;
     try {
       const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
       const response = await access.fetch("https://access.internal/config");
       const data = await response.json() as { config?: Record<string, unknown> };
       const configured = data.config?.["text_" + key];
       if (typeof configured === "string" && configured.length > 0) value = configured;
+      const configuredEmoji = data.config?.["emoji_" + key];
+      if (typeof configuredEmoji === "string" && /^\\d{5,30}$/.test(configuredEmoji)) emojiId = configuredEmoji;
     } catch {
       // Keep the built-in message if configuration storage is temporarily unavailable.
     }
-    await this.send(chatId, value);
+    const text = emojiId ? (value.startsWith("✨") ? value : "✨ " + value) : value;
+    try {
+      await telegram(this.env.BOT_TOKEN, "sendMessage", {
+        chat_id: chatId,
+        text,
+        ...(emojiId ? { entities: [{ type: "custom_emoji", offset: 0, length: 1, custom_emoji_id: emojiId }] } : {}),
+        disable_web_page_preview: true,
+      });
+    } catch {
+      // Keep notification failures from interrupting the user's session.
+    }
   }
 
   private async send(chatId: number, text: string): Promise<void> {
