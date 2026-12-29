@@ -195,7 +195,7 @@ export class UserSession extends DurableObject<Env> {
       const split = value.indexOf("|");
       const key = value.slice(0, split).trim();
       const emojiId = value.slice(split + 1).trim();
-      if (split < 0 || !/^[a-z0-9_]{2,32}$/.test(key) || !/^\\d{5,30}$/.test(emojiId)) {
+      if (split < 0 || !/^[a-z0-9_]{2,32}$/.test(key) || !/^\d{5,30}$/.test(emojiId)) {
         await this.send(userId, "فرمت: /setemoji welcome|CUSTOM_EMOJI_ID");
         return;
       }
@@ -207,8 +207,8 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/channel") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
-      const channel = text.split(/\\s+/)[1];
-      if (!channel || !/^(@[A-Za-z0-9_]{5,}|-100\\d{5,})$/.test(channel)) {
+      const channel = text.split(/\s+/)[1];
+      if (!channel || !/^(@[A-Za-z0-9_]{5,}|-100\d{5,})$/.test(channel)) {
         await this.send(userId, "فرمت: /channel @YourChannel یا /channel -1001234567890\nبات باید در کانال مدیر و دارای مجوز ارسال پست باشد.");
         return;
       }
@@ -237,7 +237,7 @@ export class UserSession extends DurableObject<Env> {
       const label = value.slice(0, split).trim();
       const link = value.slice(split + 1).trim();
       const draft = await this.storage.get<{ text: string; buttons: Array<{ text: string; url: string }> }>("channelDraft");
-      if (!draft || split < 0 || !label || label.length > 64 || !/^https:\\/\\//i.test(link) || link.length > 2048) {
+      if (!draft || split < 0 || !label || label.length > 64 || !/^https:\/\//i.test(link) || link.length > 2048) {
         await this.send(userId, "فرمت: /button عنوان دکمه | https://example.com (ابتدا /post را ثبت کن)");
         return;
       }
@@ -275,12 +275,12 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/admin") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
-      await this.send(userId, "⚙️ پنل مدیریت\n\n/allow 123456789 — افزودن کاربر\n/deny 123456789 — حذف کاربر\n/users — فهرست کاربران\n\nشناسه مالک: " + OWNER_ID);
+      await this.send(userId, "⚙️ پنل مدیریت\n\n👥 دسترسی کاربران\n/allow 123456789 — افزودن کاربر\n/deny 123456789 — حذف کاربر\n/users — فهرست کاربران\n\n✍️ محتوا و ایموجی\n/settext welcome|متن — ویرایش متن خوش‌آمدگویی\n/setemoji welcome|ID — شناسه ایموجی پریمیوم\n\n📣 انتشار کانال\n/channel @name — انتخاب کانال\n/post متن — ساخت پیش‌نویس\n/button عنوان | URL — افزودن دکمه لینک\n/publish — انتشار پست\n\nشناسه مالک: " + OWNER_ID);
       return;
     }
 
     if (command === "/start") {
-      await this.send(userId, "✨ به Emoji Pack Maker خوش اومدی!\n\nبرای ساخت پک /newpack رو بزن.\nحداقل ۱ و حداکثر ۲۰۰ فایل TGS پشتیبانی می‌شه.");
+      const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));\n      const response = await access.fetch("https://access.internal/config");\n      const { config } = await response.json() as { config: Record<string, unknown> };\n      const welcome = typeof config.text_welcome === "string" ? config.text_welcome : "✨ به Emoji Pack Maker خوش اومدی!\n\nبرای ساخت پک /newpack رو بزن.\nحداقل ۱ و حداکثر ۲۰۰ فایل TGS پشتیبانی می‌شه.";\n      const emojiId = typeof config.emoji_welcome === "string" ? config.emoji_welcome : undefined;\n      await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: welcome, ...(emojiId ? { entities: [{ type: "custom_emoji", offset: 0, length: 1, custom_emoji_id: emojiId }] } : {}) });
       return;
     }
     if (command === "/newpack") {
