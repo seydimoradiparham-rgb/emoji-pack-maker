@@ -212,9 +212,20 @@ export class UserSession extends DurableObject<Env> {
         await this.send(userId, "فرمت: /channel @YourChannel یا /channel -1001234567890\nبات باید در کانال مدیر و دارای مجوز ارسال پست باشد.");
         return;
       }
+      try {
+        const me = await telegram<{ id: number }>(this.env.BOT_TOKEN, "getMe", {});
+        const member = await telegram<{ status: string }>(this.env.BOT_TOKEN, "getChatMember", { chat_id: channel, user_id: me.id });
+        if (member.status !== "administrator" && member.status !== "creator") {
+          await this.send(userId, "🔴 بات در این کانال مدیر نیست. ابتدا بات را مدیر کن و مجوز ارسال پست بده.");
+          return;
+        }
+      } catch {
+        await this.send(userId, "🔴 کانال پیدا نشد یا بات به آن دسترسی ندارد. شناسه یا آیدی کانال را بررسی کن.");
+        return;
+      }
       const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
       await access.fetch("https://access.internal/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorId: userId, patch: { channel } }) });
-      await this.send(userId, "🟢 کانال مقصد ذخیره شد: " + channel);
+      await this.send(userId, "🟢 کانال تأیید و ذخیره شد: " + channel);
       return;
     }
 
@@ -248,6 +259,28 @@ export class UserSession extends DurableObject<Env> {
       return;
     }
 
+    if (command === "/preview") {
+      if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
+      const draft = await this.storage.get<{ text: string; buttons: Array<{ text: string; url: string; icon_custom_emoji_id?: string; style?: string }> }>("channelDraft");
+      if (!draft) { await this.send(userId, "پیش‌نویسی وجود ندارد. ابتدا /post را بفرست."); return; }
+      await telegram(this.env.BOT_TOKEN, "sendMessage", {
+        chat_id: userId,
+        text: "🔎 پیش‌نمایش پست کانال\n\n" + draft.text,
+        ...(draft.buttons.length ? { reply_markup: { inline_keyboard: draft.buttons.map((button) => [{ text: button.text, url: button.url, ...(button.icon_custom_emoji_id ? { icon_custom_emoji_id: button.icon_custom_emoji_id } : {}), ...(button.style ? { style: button.style } : {}) }]) } } : {}),
+      });
+      return;
+    }
+
+    if (command === "/clearbuttons") {
+      if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
+      const draft = await this.storage.get<{ text: string; buttons: Array<{ text: string; url: string }> }>("channelDraft");
+      if (!draft) { await this.send(userId, "پیش‌نویسی وجود ندارد."); return; }
+      draft.buttons = [];
+      await this.storage.put("channelDraft", draft);
+      await this.send(userId, "🟢 همه دکمه‌های پیش‌نویس پاک شدند.");
+      return;
+    }
+
     if (command === "/publish") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
       const draft = await this.storage.get<{ text: string; buttons: Array<{ text: string; url: string; icon_custom_emoji_id?: string; style?: string }> }>("channelDraft");
@@ -276,7 +309,7 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/admin") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
-      await this.send(userId, "⚙️ پنل مدیریت\n\n👥 دسترسی کاربران\n/allow 123456789 — افزودن کاربر\n/deny 123456789 — حذف کاربر\n/users — فهرست کاربران\n\n✍️ محتوا و ایموجی\n/settext welcome|متن — ویرایش متن خوش‌آمدگویی\n/setemoji welcome|ID — شناسه ایموجی پریمیوم\n\n📣 انتشار کانال\n/channel @name — انتخاب کانال\n/post متن — ساخت پیش‌نویس\n/button عنوان | URL | EmojiID | style — افزودن دکمه\n/publish — انتشار پست\n\nشناسه مالک: " + OWNER_ID);
+      await this.send(userId, "⚙️ پنل مدیریت\n\n👥 دسترسی کاربران\n/allow 123456789 — افزودن کاربر\n/deny 123456789 — حذف کاربر\n/users — فهرست کاربران\n\n✍️ محتوا و ایموجی\n/settext welcome|متن — ویرایش متن خوش‌آمدگویی\n/setemoji welcome|ID — شناسه ایموجی پریمیوم\n\n📣 انتشار کانال\n/channel @name — انتخاب کانال\n/post متن — ساخت پیش‌نویس\n/button عنوان | URL | EmojiID | style — افزودن دکمه\n/preview — پیش‌نمایش پست\n/clearbuttons — پاک‌کردن دکمه‌ها\n/publish — انتشار پست\n\nشناسه مالک: " + OWNER_ID);
       return;
     }
 
