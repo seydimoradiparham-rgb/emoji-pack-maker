@@ -215,19 +215,30 @@ export class UserSession extends DurableObject<Env> {
     
     if (message.chat_shared) {
       const shared = message.chat_shared;
-      if (userId !== OWNER_ID || shared.request_id !== 73117) return;
+      if (userId !== OWNER_ID) {
+        await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "⛔ انتخاب کانال فقط برای مالک بات فعال است." });
+        return;
+      }
+      if (shared.request_id !== 73117) {
+        await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "این انتخابگر کانال منقضی یا نامعتبر است. دوباره /choosechannel را بزن." });
+        return;
+      }
       try {
         const me = await telegram<{ id: number }>(this.env.BOT_TOKEN, "getMe", {});
         const member = await telegram<{ status: string; can_post_messages?: boolean }>(this.env.BOT_TOKEN, "getChatMember", { chat_id: shared.chat_id, user_id: me.id });
         if ((member.status !== "administrator" && member.status !== "creator") || (member.status === "administrator" && member.can_post_messages === false)) {
-          await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "🔴 بات در این کانال مدیر نیست یا مجوز ارسال پست ندارد. دسترسی‌ها را اصلاح کن و دوباره انتخاب کن." });
+          await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "🔴 کانال دریافت شد، اما بات مدیر نیست یا مجوز ارسال پست ندارد. دسترسی‌ها را اصلاح کن و دوباره /choosechannel را بزن." });
           return;
         }
         const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
-        await access.fetch("https://access.internal/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorId: userId, patch: { channel: String(shared.chat_id), channel_title: shared.title ?? shared.username ?? String(shared.chat_id) } }) });
-        await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "🟢 کانال انتخاب و تأیید شد: " + (shared.title ?? shared.username ?? shared.chat_id) + "\nحالا با دستور /post ساخت پست مرحله‌ای را شروع کن." });
-      } catch {
-        await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "🔴 بررسی کانال ناموفق بود. مطمئن شو بات مدیر کانال است و دوباره تلاش کن." });
+        const saved = await access.fetch("https://access.internal/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorId: userId, patch: { channel: String(shared.chat_id), channel_title: shared.title ?? shared.username ?? String(shared.chat_id) } }) });
+        if (!saved.ok) throw new Error("Could not save channel configuration");
+        await this.storage.delete("editorState");
+        await this.storage.delete("postFlow");
+        await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "🟢 کانال با موفقیت ذخیره و تأیید شد: " + (shared.title ?? shared.username ?? shared.chat_id) + "\n\nحالا /post را بزن تا پست جدید بسازی. سایر دستورها هم فعال هستند." , reply_markup: { remove_keyboard: true } });
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : "unknown";
+        await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "🔴 ذخیره یا بررسی کانال انجام نشد. بات را مدیر کانال کن و مجوز ارسال پست بده؛ سپس دوباره تلاش کن.\nجزئیات: " + reason, reply_markup: { remove_keyboard: true } });
       }
       return;
     }
@@ -462,9 +473,13 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/choosechannel") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
+      // Start channel selection from a clean state so an unfinished editor or
+      // post wizard cannot consume the next reply-keyboard message.
+      await this.storage.delete("editorState");
+      await this.storage.delete("postFlow");
       await telegram(this.env.BOT_TOKEN, "sendMessage", {
         chat_id: userId,
-        text: "کانال موردنظر را از فهرست انتخاب کن. بات باید از قبل مدیر کانال باشد و مجوز ارسال پست داشته باشد.",
+        text: "📣 انتخاب کانال\n\nدکمه زیر را بزن و کانال را انتخاب کن. بات باید در کانال مدیر و دارای مجوز ارسال پست باشد.\nاگر انتخابگر تلگرام در دسترس نبود، از /channel @ChannelUsername استفاده کن.",
         reply_markup: { keyboard: [[{ text: "📣 انتخاب کانال", request_chat: { request_id: 73117, chat_is_channel: true, bot_is_member: true, bot_administrator_rights: { can_manage_chat: true, can_post_messages: true } } }]], resize_keyboard: true, one_time_keyboard: true },
       });
       return;
@@ -599,25 +614,52 @@ export class UserSession extends DurableObject<Env> {
     if (command === "/admin") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
       const adminText = [
-        "⚙️ پنل مدیریت", "",
-        "👥 دسترسی کاربران",
-        "/allow 123456789 — افزودن کاربر",
-        "/deny 123456789 — حذف کاربر",
-        "/users — فهرست کاربران", "",
-        "✍️ ویرایش محتوا و ایموجی",
-        "برای ویرایش تعاملی، دکمه «ویرایشگر حرفه‌ای» را بزن.", "",
-        "📣 انتشار کانال",
-        "/choosechannel — انتخاب کانال از فهرست",
-        "/channel @name — انتخاب دستی کانال",
-        "/post — ساخت پست مرحله‌ای",
-        "/button عنوان | URL | EmojiID | style — دکمه پست با ایموجی و رنگ",
-        "/draft — وضعیت کانال و پیش‌نویس",
-        "/preview — پیش‌نمایش پست",
-        "/clearbuttons — پاک‌کردن دکمه‌ها",
-        "/publish — انتشار پست", "",
+        "⚙️ راهنمای کامل مدیریت Emoji Pack Maker", "",
+        "👥 مدیریت دسترسی",
+        "/allow USER_ID — فعال‌کردن دسترسی یک کاربر",
+        "/deny USER_ID — لغو دسترسی کاربر",
+        "/users — نمایش فهرست کاربران مجاز",
+        "", "✍️ ویرایش متن‌ها و دکمه‌ها",
+        "/editor — بازکردن ویرایشگر تعاملی متن‌ها، ایموجی‌ها و منو",
+        "/texts — نمایش کلیدهای متن قابل ویرایش",
+        "/editmessage KEY | TEXT | EMOJI_ID — ویرایش متن و ایموجی یک پیام",
+        "/editmenu KEY | LABEL | EMOJI_ID | STYLE — ویرایش عنوان، ایموجی و رنگ دکمه منو",
+        "/settext KEY|TEXT — تغییر سریع متن",
+        "/setemoji KEY|EMOJI_ID — تغییر ایموجی پیام",
+        "", "📣 مدیریت کانال و انتشار",
+        "/choosechannel — انتخاب کانال با انتخابگر تلگرام",
+        "/channel @username یا /channel -100... — تنظیم دستی کانال",
+        "/post — شروع ساخت پست مرحله‌ای؛ متن، رنگ، عنوان و لینک دکمه",
+        "/button LABEL | URL | EMOJI_ID | STYLE — افزودن دکمه به پیش‌نویس موجود",
+        "/draft — نمایش کانال انتخاب‌شده و وضعیت پیش‌نویس",
+        "/preview — دیدن پیش‌نمایش پست و دکمه‌ها",
+        "/clearbuttons — حذف تمام دکمه‌های پیش‌نویس",
+        "/publish — انتشار پیش‌نویس در کانال",
+        "", "🎛 فرمان‌های عمومی",
+        "/start — نمایش پیام خوش‌آمد و منوی اصلی",
+        "/help — راهنمای فرمان‌ها",
+        "/admin — همین راهنمای مدیریت",
+        "", "نکته: برای انتشار، بات باید در کانال مدیر و دارای مجوز ارسال پست باشد.",
         "شناسه مالک: " + OWNER_ID
       ].join("\n");
       await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: adminText, reply_markup: { inline_keyboard: [[{ text: "🧩 باز کردن ویرایشگر حرفه‌ای", callback_data: "editor:home" }]] } });
+      return;
+    }
+
+    if (command === "/help") {
+      const helpText = [
+        "📚 راهنمای Emoji Pack Maker", "",
+        "➕ ساخت پک ایموجی",
+        "/newpack — شروع ساخت پک جدید؛ سپس نام پک را بفرست.",
+        "ارسال فایل — فایل‌های متحرک TGS را یکی‌یکی بفرست (۱ تا ۲۰۰ فایل).",
+        "/status — دیدن تعداد فایل‌ها و وضعیت ساخت پک",
+        "/done — پایان دریافت فایل‌ها و شروع ساخت پک",
+        "/cancel — لغو عملیات فعلی و پاک‌کردن فایل‌های جمع‌آوری‌شده",
+        "", "ℹ️ راهنمای بیشتر",
+        "/help — نمایش این راهنما",
+        "دستورهای مدیریتی فقط برای مالک بات فعال‌اند؛ /admin را ببین."
+      ].join("\\n");
+      await this.send(userId, helpText);
       return;
     }
 
