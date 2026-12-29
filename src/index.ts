@@ -197,7 +197,8 @@ export class UserSession extends DurableObject<Env> {
       }
       return;
     }
-    const text = message.text?.trim() ?? "";
+    const rawText = message.text ?? "";
+    const text = rawText.trim();
     const command = text.startsWith("/") ? cleanCommand(text) : "";
     if (userId === OWNER_ID && command === "/editor") { await this.storage.delete("editorState"); await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"🧩 ویرایشگر حرفه‌ای\nنسخه فعلی هر بخش را می‌بینی و فقط همان قسمت را تغییر می‌دهی.",reply_markup:{inline_keyboard:[[ {text:"💬 پیام‌های بات",callback_data:"editor:messages"} ],[{text:"⌨️ دکمه‌های منو",callback_data:"editor:menus"}],[{text:"📣 پیش‌نویس پست کانال",callback_data:"editor:post"}]]}}); return; }
     const editorState = await this.storage.get<{target:string;field:string}>("editorState");
@@ -206,13 +207,37 @@ export class UserSession extends DurableObject<Env> {
       if (editorState.field === "post_text") {
         const draft = await this.storage.get<{text:string;entities?:Array<{type:string;offset:number;length:number;custom_emoji_id?:string}>;buttons:Array<{text:string;url:string;icon_custom_emoji_id?:string;style?:string}>}>("channelDraft");
         if (!draft) { await this.storage.delete("editorState"); await this.send(userId,"پیش‌نویسی وجود ندارد؛ اول /post را بساز."); return; }
-        draft.text = text.slice(0,3900);
-        draft.entities = customEntities;
+        const marker = "\n---BUTTONS---\n";
+        const markerIndex = rawText.indexOf(marker);
+        const postText = (markerIndex >= 0 ? rawText.slice(0, markerIndex) : rawText).slice(0,3900);
+        const buttonSection = markerIndex >= 0 ? rawText.slice(markerIndex + marker.length) : "";
+        const nextButtons: Array<{text:string;url:string;icon_custom_emoji_id?:string;style?:string}> = [];
+        if (buttonSection.trim()) {
+          let cursor = markerIndex + marker.length;
+          for (const line of buttonSection.split("\n")) {
+            const match = /^(.*?)\s*\|\s*(https:\/\/\S+)\s*$/.exec(line);
+            if (match && nextButtons.length < 8) {
+              const labelStart = cursor;
+              const labelEnd = cursor + match[1].length;
+              const emojiEntity = customEntities.find((entity) => entity.offset >= labelStart && entity.offset < labelEnd);
+              let label = match[1].trim();
+              if (emojiEntity) {
+                const localStart = emojiEntity.offset - labelStart;
+                label = (match[1].slice(0, localStart) + match[1].slice(localStart + emojiEntity.length)).trim();
+              }
+              if (label && label.length <= 64) nextButtons.push({text:label,url:match[2],...(emojiEntity?.custom_emoji_id ? {icon_custom_emoji_id:emojiEntity.custom_emoji_id} : {})});
+            }
+            cursor += line.length + 1;
+          }
+        }
+        draft.text = postText;
+        draft.entities = customEntities.filter((entity) => entity.offset < postText.length && entity.offset + entity.length <= postText.length);
+        draft.buttons = nextButtons;
         await this.storage.put("channelDraft",draft);
       } else {
         const menu = editorState.field.startsWith("menu_"); const key = editorState.target; const patch:Record<string,unknown>={};
-        if (editorState.field === "message_text") { patch["text_"+key] = text.slice(0,3500); patch["entities_"+key] = customEntities; }
-        if (editorState.field === "menu_label") { patch["menu_text_"+key] = text.slice(0,64); patch["emoji_menu_"+key] = customEntities[0]?.custom_emoji_id ?? ""; }
+        if (editorState.field === "message_text") { patch["text_"+key] = rawText.slice(0,3500); patch["entities_"+key] = customEntities; }
+        if (editorState.field === "menu_label") { patch["menu_text_"+key] = rawText.slice(0,64); patch["emoji_menu_"+key] = customEntities[0]?.custom_emoji_id ?? ""; }
         if (editorState.field === "menu_style") { if (!["primary","success","danger"].includes(text)) { await this.send(userId,"رنگ معتبر نیست؛ primary یا success یا danger را بفرست."); return; } patch["menu_style_"+key] = text; }
         if (Object.keys(patch).length) { const access=this.env.ACCESS.get(this.env.ACCESS.idFromName("global")); await access.fetch("https://access.internal/config",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({actorId:userId,patch})}); }
       }
@@ -341,7 +366,7 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/post") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
-      const content = text.slice(text.indexOf(" ") + 1).trim();
+      const content = rawText.slice(rawText.indexOf(" ") + 1).trim();
       if (!content || content.length > 3900) {
         await this.send(userId, "فرمت: /post متن پست\nسپس برای افزودن دکمه: /button عنوان | https://example.com\nو در پایان /publish");
         return;
@@ -388,7 +413,7 @@ export class UserSession extends DurableObject<Env> {
       await telegram(this.env.BOT_TOKEN, "sendMessage", {
         chat_id: userId,
         text: "🔎 پیش‌نمایش پست کانال\n\n" + draft.text,
-        ...(draft.entities?.length ? { entities: draft.entities.map((entity) => ({...entity, offset: entity.offset + 24})) } : {}),
+        ...(draft.entities?.length ? { entities: draft.entities.map((entity) => ({...entity, offset: entity.offset + "🔎 پیش‌نمایش پست کانال\n\n".length})) } : {}),
         ...(draft.buttons.length ? { reply_markup: { inline_keyboard: draft.buttons.map((button) => [{ text: button.text, url: button.url, ...(button.icon_custom_emoji_id ? { icon_custom_emoji_id: button.icon_custom_emoji_id } : {}), ...(button.style ? { style: button.style } : {}) }]) } } : {}),
       });
       return;
@@ -419,6 +444,7 @@ export class UserSession extends DurableObject<Env> {
         await telegram(this.env.BOT_TOKEN, "sendMessage", {
           chat_id: channel,
           text: draft.text,
+          ...(draft.entities?.length ? { entities: draft.entities } : {}),
           disable_web_page_preview: false,
           ...(draft.buttons.length ? { reply_markup: { inline_keyboard: draft.buttons.map((button) => [{ text: button.text, url: button.url, ...(button.icon_custom_emoji_id ? { icon_custom_emoji_id: button.icon_custom_emoji_id } : {}), ...(button.style ? { style: button.style } : {}) }]) } } : {}),
         });
