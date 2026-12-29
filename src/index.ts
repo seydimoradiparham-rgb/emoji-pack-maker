@@ -229,6 +229,34 @@ export class UserSession extends DurableObject<Env> {
       return;
     }
 
+    if (command === "/editmessage") {
+      if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
+      const parts = text.slice(text.indexOf(" ") + 1).split("|").map((part) => part.trim());
+      const [key, content, emojiId] = parts;
+      if (!key || !/^[a-z0-9_]{2,32}$/.test(key) || !content || content.length > 3500 || (emojiId && !/^\\d{5,30}$/.test(emojiId))) {
+        await this.send(userId, "فرمت یکپارچه: /editmessage welcome | متن پیام | CUSTOM_EMOJI_ID اختیاری");
+        return;
+      }
+      const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+      await access.fetch("https://access.internal/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorId: userId, patch: { ["text_" + key]: content, ["emoji_" + key]: emojiId || "" } }) });
+      await this.send(userId, "🟢 متن و ایموجی پیام «" + key + "» با هم ذخیره شدند.");
+      return;
+    }
+
+    if (command === "/editmenu") {
+      if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
+      const parts = text.slice(text.indexOf(" ") + 1).split("|").map((part) => part.trim());
+      const [key, label, emojiId, style] = parts;
+      if (!key || !["newpack", "status", "cancel", "admin"].includes(key) || !label || label.length > 64 || (emojiId && !/^\\d{5,30}$/.test(emojiId)) || (style && !["primary", "success", "danger"].includes(style))) {
+        await this.send(userId, "فرمت یکپارچه: /editmenu newpack | عنوان دکمه | CUSTOM_EMOJI_ID اختیاری | primary/success/danger اختیاری");
+        return;
+      }
+      const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+      await access.fetch("https://access.internal/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorId: userId, patch: { ["menu_text_" + key]: label, ["emoji_menu_" + key]: emojiId || "", ["menu_style_" + key]: style || (key === "cancel" ? "danger" : "primary") } }) });
+      await this.send(userId, "🟢 متن، ایموجی و رنگ دکمه «" + key + "» با هم ذخیره شدند.");
+      return;
+    }
+
     if (command === "/choosechannel") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
       await telegram(this.env.BOT_TOKEN, "sendMessage", {
@@ -355,7 +383,7 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/admin") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
-      await this.send(userId, "⚙️ پنل مدیریت\n\n👥 دسترسی کاربران\n/allow 123456789 — افزودن کاربر\n/deny 123456789 — حذف کاربر\n/users — فهرست کاربران\n\n✍️ محتوا و ایموجی\n/settext welcome|متن — ویرایش متن خوش‌آمدگویی\n/setemoji welcome|ID — ایموجی خوش‌آمد\n/setemoji menu_newpack|ID — ایموجی دکمه منو\n\n📣 انتشار کانال\n/choosechannel — انتخاب کانال از فهرست\n/channel @name — انتخاب دستی کانال\n/post متن — ساخت پیش‌نویس\n/button عنوان | URL | EmojiID | style — افزودن دکمه\n/draft — وضعیت کانال و پیش‌نویس\n/preview — پیش‌نمایش پست\n/clearbuttons — پاک‌کردن دکمه‌ها\n/publish — انتشار پست\n\nشناسه مالک: " + OWNER_ID);
+      await this.send(userId, "⚙️ پنل مدیریت\n\n👥 دسترسی کاربران\n/allow 123456789 — افزودن کاربر\n/deny 123456789 — حذف کاربر\n/users — فهرست کاربران\n\n✍️ محتوا و ایموجی\n/editmessage welcome | متن | EmojiID — ویرایش متن و ایموجی باهم\n/editmenu newpack | عنوان | EmojiID | style — متن، ایموجی و رنگ دکمه باهم\n\n📣 انتشار کانال\n/choosechannel — انتخاب کانال از فهرست\n/channel @name — انتخاب دستی کانال\n/post متن — ساخت پیش‌نویس\n/button عنوان | URL | EmojiID | style — دکمه پست با ایموجی و رنگ\n/draft — وضعیت کانال و پیش‌نویس\n/preview — پیش‌نمایش پست\n/clearbuttons — پاک‌کردن دکمه‌ها\n/publish — انتشار پست\n\nشناسه مالک: " + OWNER_ID);
       return;
     }
 
@@ -365,10 +393,10 @@ export class UserSession extends DurableObject<Env> {
       const { config } = await response.json() as { config: Record<string, unknown> };
       const welcome = typeof config.text_welcome === "string" ? config.text_welcome : "✨ به Emoji Pack Maker خوش اومدی!\n\nبرای ساخت پک /newpack رو بزن.\nحداقل ۱ و حداکثر ۲۰۰ فایل TGS پشتیبانی می‌شه.";
       const emojiId = typeof config.emoji_welcome === "string" ? config.emoji_welcome : undefined;
-      const menuButton = (text: string, key: string, style: string) => ({
-        text,
-        style,
-        ...(typeof config["emoji_menu_" + key] === "string" ? { icon_custom_emoji_id: config["emoji_menu_" + key] } : {}),
+      const menuButton = (fallback: string, key: string, defaultStyle: string) => ({
+        text: typeof config["menu_text_" + key] === "string" && config["menu_text_" + key] ? config["menu_text_" + key] : fallback,
+        style: typeof config["menu_style_" + key] === "string" ? config["menu_style_" + key] : defaultStyle,
+        ...(typeof config["emoji_menu_" + key] === "string" && config["emoji_menu_" + key] ? { icon_custom_emoji_id: config["emoji_menu_" + key] } : {}),
       });
       const keyboard = [
         [menuButton("/newpack", "newpack", "success"), menuButton("/status", "status", "primary")],
