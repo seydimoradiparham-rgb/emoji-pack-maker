@@ -2,10 +2,11 @@ export type Env = {
   BOT_TOKEN: string;
   WEBHOOK_SECRET: string;
   SESSIONS: DurableObjectNamespace;
+  ACCESS: DurableObjectNamespace;
 };
 
 export type TelegramUser = { id: number; username?: string; first_name?: string };
-export type TelegramChat = { id: number; type: string };
+export type TelegramChat = { id: number; type: string; title?: string; username?: string };
 export type TelegramDocument = {
   file_id: string;
   file_unique_id: string;
