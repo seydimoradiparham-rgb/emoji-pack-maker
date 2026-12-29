@@ -236,7 +236,9 @@ export class UserSession extends DurableObject<Env> {
     let command = text.startsWith("/") ? cleanCommand(text) : "";
     // Route reply-keyboard taps before any pending editor or wizard can
     // consume the label as ordinary text. Telegram sends button labels as text.
-    if (text && !command && userId === OWNER_ID) {
+    const pendingEditorState = userId === OWNER_ID ? await this.storage.get<{target:string;field:string}>("editorState") : undefined;
+    const pendingPostFlowState = userId === OWNER_ID ? await this.storage.get<{step:string}>("postFlow") : undefined;
+    if (text && !command && userId === OWNER_ID && !pendingEditorState && !pendingPostFlowState) {
       const normalizeMenuLabel = (value: string) => value
         .normalize("NFKC")
         .replace(/[\p{Extended_Pictographic}\uFE0E\uFE0F\u200D]/gu, "")
