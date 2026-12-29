@@ -43,13 +43,14 @@ export class AccessControl extends DurableObject<Env> {
     if (request.method === "POST" && (url.pathname === "/allow" || url.pathname === "/deny")) {
       const body = await request.json() as { actorId?: number; userId?: number };
       if (body.actorId !== OWNER_ID) return new Response("Forbidden", { status: 403 });
-      if (!Number.isSafeInteger(body.userId) || (body.userId ?? 0) <= 0) {
+      const targetId = body.userId;
+      if (typeof targetId !== "number" || !Number.isSafeInteger(targetId) || targetId <= 0) {
         return Response.json({ ok: false, error: "Invalid user ID" }, { status: 400 });
       }
-      if (body.userId === OWNER_ID) return Response.json({ ok: false, error: "Owner access is permanent" }, { status: 400 });
+      if (targetId === OWNER_ID) return Response.json({ ok: false, error: "Owner access is permanent" }, { status: 400 });
       const users = new Set(await this.ctx.storage.get<number[]>("allowedUsers") ?? []);
-      if (url.pathname === "/allow") users.add(body.userId);
-      else users.delete(body.userId);
+      if (url.pathname === "/allow") users.add(targetId);
+      else users.delete(targetId);
       await this.ctx.storage.put("allowedUsers", [...users]);
       return Response.json({ ok: true, users: [...users] });
     }
