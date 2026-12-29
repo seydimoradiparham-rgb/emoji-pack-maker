@@ -480,7 +480,54 @@ export class UserSession extends DurableObject<Env> {
       await telegram(this.env.BOT_TOKEN, "sendMessage", {
         chat_id: userId,
         text: "📣 انتخاب کانال\n\nدکمه زیر را بزن و کانال را انتخاب کن. بات باید در کانال مدیر و دارای مجوز ارسال پست باشد.\nاگر انتخابگر تلگرام در دسترس نبود، از /channel @ChannelUsername استفاده کن.",
-        reply_markup: { keyboard: [[{ text: "📣 انتخاب کانال", request_chat: { request_id: 73117, chat_is_channel: true, bot_is_member: true, bot_administrator_rights: { can_manage_chat: true, can_post_messages: true } } }]], resize_keyboard: true, one_time_keyboard: true },
+        reply_markup: { keyboard: [[{ text: "📣 انتخاب کانال", request_chat: {
+          request_id: 73117,
+          chat_is_channel: true,
+          // Telegram requires the user's rights to cover the rights requested
+          // for the bot. Send complete rights objects to avoid a rejected
+          // sendMessage call that would make /choosechannel appear unresponsive.
+          user_administrator_rights: {
+            is_anonymous: false,
+            can_manage_chat: true,
+            can_delete_messages: false,
+            can_manage_video_chats: false,
+            can_restrict_members: false,
+            can_promote_members: false,
+            can_change_info: false,
+            can_invite_users: false,
+            can_post_stories: false,
+            can_edit_stories: false,
+            can_delete_stories: false,
+            can_post_messages: true,
+            can_edit_messages: false,
+            can_pin_messages: false,
+            can_manage_topics: false,
+            can_post_polls: false,
+            can_manage_direct_messages: false
+          },
+          bot_administrator_rights: {
+            is_anonymous: false,
+            can_manage_chat: true,
+            can_delete_messages: false,
+            can_manage_video_chats: false,
+            can_restrict_members: false,
+            can_promote_members: false,
+            can_change_info: false,
+            can_invite_users: false,
+            can_post_stories: false,
+            can_edit_stories: false,
+            can_delete_stories: false,
+            can_post_messages: true,
+            can_edit_messages: false,
+            can_pin_messages: false,
+            can_manage_topics: false,
+            can_post_polls: false,
+            can_manage_direct_messages: false
+          },
+          bot_is_member: false,
+          request_title: true,
+          request_username: true
+        } }]], resize_keyboard: true, one_time_keyboard: true },
       });
       return;
     }
