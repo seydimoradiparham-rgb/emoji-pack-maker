@@ -76,6 +76,20 @@ document.getElementById('f').addEventListener('submit',async e=>{e.preventDefaul
     const userId = message?.from?.id ?? update.callback_query?.from.id;
     if (!userId) return Response.json({ ok: true, ignored: true });
 
+    // Refresh Telegram's allowed update types when the owner opens admin.
+    // Older webhook registrations may not include callback_query, which makes inline editor buttons appear unresponsive.
+    if (userId === OWNER_ID && cleanCommand(message?.text ?? "") === "/admin") {
+      try {
+        await telegram<boolean>(env.BOT_TOKEN, "setWebhook", {
+          url: `${url.origin}/webhook`,
+          secret_token: env.WEBHOOK_SECRET,
+          allowed_updates: ["message", "edited_message", "callback_query"],
+        });
+      } catch {
+        // Keep the admin panel usable; webhook errors can be diagnosed separately.
+      }
+    }
+
     const access = env.ACCESS.get(env.ACCESS.idFromName("global"));
     const permission = await access.fetch("https://access.internal/check?userId=" + userId);
     const accessResult = await permission.json() as { allowed: boolean };
