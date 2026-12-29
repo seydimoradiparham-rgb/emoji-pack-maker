@@ -214,8 +214,8 @@ export class UserSession extends DurableObject<Env> {
       }
       try {
         const me = await telegram<{ id: number }>(this.env.BOT_TOKEN, "getMe", {});
-        const member = await telegram<{ status: string }>(this.env.BOT_TOKEN, "getChatMember", { chat_id: channel, user_id: me.id });
-        if (member.status !== "administrator" && member.status !== "creator") {
+        const member = await telegram<{ status: string; can_post_messages?: boolean }>(this.env.BOT_TOKEN, "getChatMember", { chat_id: channel, user_id: me.id });
+        if ((member.status !== "administrator" && member.status !== "creator") || (member.status === "administrator" && member.can_post_messages === false)) {
           await this.send(userId, "🔴 بات در این کانال مدیر نیست. ابتدا بات را مدیر کن و مجوز ارسال پست بده.");
           return;
         }
@@ -319,7 +319,7 @@ export class UserSession extends DurableObject<Env> {
       const { config } = await response.json() as { config: Record<string, unknown> };
       const welcome = typeof config.text_welcome === "string" ? config.text_welcome : "✨ به Emoji Pack Maker خوش اومدی!\n\nبرای ساخت پک /newpack رو بزن.\nحداقل ۱ و حداکثر ۲۰۰ فایل TGS پشتیبانی می‌شه.";
       const emojiId = typeof config.emoji_welcome === "string" ? config.emoji_welcome : undefined;
-      await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: welcome, ...(emojiId ? { entities: [{ type: "custom_emoji", offset: 0, length: 2, custom_emoji_id: emojiId }] } : {}) });
+      await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: welcome, ...(emojiId && welcome.startsWith("✨") ? { entities: [{ type: "custom_emoji", offset: 0, length: 1, custom_emoji_id: emojiId }] } : {}) });
       return;
     }
     if (command === "/newpack") {
