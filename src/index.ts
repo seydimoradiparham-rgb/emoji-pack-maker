@@ -250,7 +250,10 @@ export class UserSession extends DurableObject<Env> {
       }
       if (postFlow.step === "button_label") {
         const emoji = customEntities[0];
-        const label = emoji ? rawText.slice(0,emoji.offset) + rawText.slice(emoji.offset + emoji.length) : rawText;
+        let label = rawText;
+        for (const entity of [...customEntities].sort((a,b) => b.offset - a.offset)) {
+          label = label.slice(0, entity.offset) + label.slice(entity.offset + entity.length);
+        }
         if (!label.trim() || label.length > 64) { await this.send(userId,"عنوان دکمه باید بین ۱ تا ۶۴ کاراکتر باشد. دوباره بفرست."); return; }
         postFlow.label = label.trim();
         postFlow.emojiId = emoji?.custom_emoji_id;
@@ -442,13 +445,24 @@ export class UserSession extends DurableObject<Env> {
     if (command === "/button") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
       const parts = text.slice(text.indexOf(" ") + 1).split("|").map((part) => part.trim());
-      const [label, link, emojiId, styleValue] = parts;
+      let [label, link, emojiId, styleValue] = parts;
       const style = styleValue || undefined;
+      const labelStart = rawText.indexOf(parts[0], rawText.indexOf(" ") + 1);
+      const labelEntities = (message.entities ?? []).filter((entity) =>
+        entity.type === "custom_emoji" && entity.custom_emoji_id &&
+        entity.offset >= labelStart && entity.offset + entity.length <= labelStart + parts[0].length
+      );
+      for (const entity of [...labelEntities].sort((a,b) => b.offset - a.offset)) {
+        const offset = entity.offset - labelStart;
+        label = label.slice(0, offset) + label.slice(offset + entity.length);
+      }
+      label = label.trim();
+      emojiId = emojiId || labelEntities[0]?.custom_emoji_id;
       const draft = await this.storage.get<{ text: string; entities?: Array<{ type: string; offset: number; length: number; custom_emoji_id?: string }>; buttons: Array<{ text: string; url: string; icon_custom_emoji_id?: string; style?: string }> }>("channelDraft");
       if (!draft || draft.buttons.length >= 8 || parts.length < 2 || !label || label.length > 64 || !link || !/^https:\/\//i.test(link) || link.length > 2048 ||
           (emojiId && !/^\d{5,30}$/.test(emojiId)) ||
           (style && !["primary", "success", "danger"].includes(style))) {
-        await this.send(userId, "فرمت: /button عنوان | https://example.com | CUSTOM_EMOJI_ID اختیاری | primary/success/danger اختیاری");
+        await this.send(userId, "فرمت: /button عنوان (ایموجی پریمیوم هم قابل استفاده است) | https://example.com | CUSTOM_EMOJI_ID اختیاری | primary/success/danger اختیاری");
         return;
       }
       draft.buttons.push({ text: label, url: link, ...(emojiId ? { icon_custom_emoji_id: emojiId } : {}), ...(style ? { style } : {}) });
