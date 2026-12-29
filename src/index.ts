@@ -388,7 +388,7 @@ export class UserSession extends DurableObject<Env> {
       await telegram(this.env.BOT_TOKEN, "sendMessage", {
         chat_id: userId,
         text: "🔎 پیش‌نمایش پست کانال\n\n" + draft.text,
-        ...(draft.entities?.length ? { entities: draft.entities.map((entity) => ({...entity, offset: entity.offset + 19})) } : {}),
+        ...(draft.entities?.length ? { entities: draft.entities.map((entity) => ({...entity, offset: entity.offset + 24})) } : {}),
         ...(draft.buttons.length ? { reply_markup: { inline_keyboard: draft.buttons.map((button) => [{ text: button.text, url: button.url, ...(button.icon_custom_emoji_id ? { icon_custom_emoji_id: button.icon_custom_emoji_id } : {}), ...(button.style ? { style: button.style } : {}) }]) } } : {}),
       });
       return;
