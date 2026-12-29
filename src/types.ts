@@ -27,6 +27,7 @@ export type TelegramMessage = {
   from?: TelegramUser;
   chat: TelegramChat;
   text?: string;
+  entities?: Array<{ type: string; offset: number; length: number; custom_emoji_id?: string }>;
   document?: TelegramDocument;
   sticker?: TelegramSticker;
   chat_shared?: { request_id: number; chat_id: number; title?: string; username?: string };
