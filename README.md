@@ -58,8 +58,8 @@ For CLI deployment, secrets can be set with `npx wrangler secret put BOT_TOKEN` 
 - Duplicate files are ignored using Telegram's `file_unique_id`.
 - Files larger than 64 KiB are rejected before pack creation.
 - A custom emoji set requires an owner user ID. The bot creates the set for the user who started the conversation.
-- Telegram validates the actual sticker payload. A rejected item can be skipped during the add phase; the final summary reports failures.
-- If the initial `createNewStickerSet` call fails, the job stops and reports the error.
+- Telegram validates the actual sticker payload. Invalid files are skipped individually, including while trying to create the initial set; the final summary reports failures. If no file is accepted, the job ends without a pack.
+- The first valid file creates the set; invalid files are skipped one by one until Telegram accepts one or the list is exhausted.
 - Do not commit `.dev.vars`, bot tokens, webhook secrets, or real user files.
 
 ## Local development
@@ -79,7 +79,7 @@ Use a secure public HTTPS tunnel only for local webhook testing. For normal use,
 - [x] Serverless Worker and per-user Durable Object session
 - [x] TGS collection, duplicate detection, and `/done`
 - [x] Custom emoji pack creation in resumable steps
-- [ ] Add automated tests and CI
+- [x] Add automated validation tests and CI
 - [ ] Add optional per-file emoji assignment
 - [ ] Add preview, ordering, and cover selection
 - [ ] Add pack history and multi-pack management
