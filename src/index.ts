@@ -420,6 +420,7 @@ export class UserSession extends DurableObject<Env> {
         await telegram(this.env.BOT_TOKEN, "sendMessage", {
           chat_id: channel,
           text: draft.text,
+        ...(draft.entities?.length ? { entities: draft.entities } : {}),
           disable_web_page_preview: false,
           ...(draft.buttons.length ? { reply_markup: { inline_keyboard: draft.buttons.map((button) => [{ text: button.text, url: button.url, ...(button.icon_custom_emoji_id ? { icon_custom_emoji_id: button.icon_custom_emoji_id } : {}), ...(button.style ? { style: button.style } : {}) }]) } } : {}),
         });
@@ -1205,6 +1206,7 @@ export class UserSession extends DurableObject<Env> {
         await telegram(this.env.BOT_TOKEN, "sendMessage", {
           chat_id: channel,
           text: draft.text,
+        ...(draft.entities?.length ? { entities: draft.entities } : {}),
           disable_web_page_preview: false,
           ...(draft.buttons.length ? { reply_markup: { inline_keyboard: draft.buttons.map((button) => [{ text: button.text, url: button.url, ...(button.icon_custom_emoji_id ? { icon_custom_emoji_id: button.icon_custom_emoji_id } : {}), ...(button.style ? { style: button.style } : {}) }]) } } : {}),
         });
