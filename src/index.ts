@@ -625,6 +625,34 @@ export class UserSession extends DurableObject<Env> {
       await this.storage.delete("editorState"); await this.send(userId,"🟢 متن و ایموجی‌های سفارشی با هم ذخیره شدند."); return;
     }
 
+    if (command === "/promote" || command === "/demote") {
+      if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک می‌تواند مدیر اضافه یا حذف کند."); return; }
+      const targetId = Number(text.split(/\\s+/)[1]);
+      if (!Number.isSafeInteger(targetId) || targetId <= 0) { await this.send(userId, "فرمت: /promote 123456789 یا /demote 123456789"); return; }
+      const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+      const response = await access.fetch("https://access.internal/" + command.slice(1), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ actorId: userId, userId: targetId }),
+      });
+      const result = await response.json() as { ok?: boolean; error?: string };
+      await this.send(userId, result.ok
+        ? (command === "/promote" ? "🟢 کاربر " + targetId + " مدیر شد و دسترسی بات و Mini App گرفت." : "🟡 دسترسی مدیریتی " + targetId + " برداشته شد.")
+        : (result.error ?? "عملیات انجام نشد."));
+      return;
+    }
+
+    if (command === "/admins") {
+      if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
+      const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+      const response = await access.fetch("https://access.internal/admins");
+      const result = await response.json() as { admins: number[] };
+      await this.send(userId, result.admins.length
+        ? "🛡 مدیران Emoji World\\n\\n" + result.admins.map((id) => "• " + id).join("\\n")
+        : "هنوز مدیری اضافه نشده است.");
+      return;
+    }
+
     if (command === "/allow" || command === "/deny") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ این دستور فقط برای مالک بات فعاله."); return; }
       const targetId = Number(text.split(/\s+/)[1]);
