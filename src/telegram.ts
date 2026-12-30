@@ -1,4 +1,5 @@
 import type { TelegramResult } from "./types.ts";
+import { stripLeadingEmojiFallback } from "./validation.ts";
 
 export class TelegramApiError extends Error {
   constructor(
@@ -160,12 +161,11 @@ function decorateMessagePayload(payload: Record<string, unknown>, items: ThemeEm
           // Only remove a glyph when that exact glyph was visibly at the start.
           // Semantic matches supply an icon without changing the button wording.
           if (leadingMatch) {
-            let end = 0;
-            for (const point of Array.from(label)) {
-              end += point.length;
-              if (normalizeEmoji(label.slice(0, end)) === normalizeEmoji(leadingMatch.emoji)) break;
-            }
-            updatedButton.text = label.slice(end).replace(/^\\s+/, "");
+            updatedButton.text = stripLeadingEmojiFallback(label);
+          } else if (typeof updatedButton.icon_custom_emoji_id === "string" && updatedButton.icon_custom_emoji_id) {
+            // A manually configured icon may not be present in the cached pack;
+            // still remove its Unicode fallback from the visible button label.
+            updatedButton.text = stripLeadingEmojiFallback(label);
           }
         }
         return updatedButton;
