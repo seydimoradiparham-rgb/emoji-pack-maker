@@ -291,7 +291,7 @@ export class UserSession extends DurableObject<Env> {
     if (!userId) return;
     if (message && userId === OWNER_ID && message.document) {
       const fileName = message.document.file_name ?? "";
-      if (/\\.html?$/i.test(fileName)) {
+      if (/\.html?$/i.test(fileName)) {
         if ((message.document.file_size ?? 0) > 512 * 1024) {
           await this.send(userId, "🔴 فایل HTML بزرگ‌تر از ۵۱۲ کیلوبایت است؛ فایل سبک‌تری بفرست.");
           return;
@@ -302,7 +302,7 @@ export class UserSession extends DurableObject<Env> {
           const response = await fetch(`https://api.telegram.org/file/bot${this.env.BOT_TOKEN}/${file.file_path}`);
           if (!response.ok) throw new Error("HTML download failed");
           const html = await response.text();
-          if (!html.trim() || html.length > 512 * 1024 || !/<\\s*(?:!doctype\\s+html|html|head|body|main|div)\\b/i.test(html)) {
+          if (!html.trim() || html.length > 512 * 1024 || !/<\s*(?:!doctype\s+html|html|head|body|main|div)\b/i.test(html)) {
             await this.send(userId, "🔴 محتوای فایل HTML معتبر نیست یا از محدودیت اندازه بیشتر است.");
             return;
           }
