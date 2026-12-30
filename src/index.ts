@@ -999,8 +999,13 @@ export class UserSession extends DurableObject<Env> {
         return;
       }
       try {
-        const scheduled = await fetch(new URL("/schedule", this.env.MT_PROTO_URL), {
+        const schedulerUrl = new URL(this.env.MT_PROTO_URL);
+        if (schedulerUrl.protocol !== "https:" || schedulerUrl.username || schedulerUrl.password) {
+          throw new Error("آدرس سرویس زمان‌بندی باید HTTPS معتبر و بدون اطلاعات ورود داخل URL باشد.");
+        }
+        const scheduled = await fetch(new URL("/schedule", schedulerUrl), {
           method: "POST",
+          signal: AbortSignal.timeout(15_000),
           headers: { "content-type": "application/json", "authorization": "Bearer " + this.env.MT_PROTO_SECRET },
           body: JSON.stringify({ channel, text: ".", buttons: draft.buttons.map((button) => ({ text: (button.fallbackEmoji ?? "") + button.text, url: button.url, ...(button.style ? { style: button.style } : {}) })) }),
         });
