@@ -158,6 +158,17 @@ function decorateMessagePayload(payload: Record<string, unknown>, items: ThemeEm
   return next;
 }
 
+export async function decorateTelegramFormData(token: string, form: FormData): Promise<void> {
+  const caption = form.get("caption");
+  if (typeof caption !== "string") return;
+  const items = await getThemeEmojiItems(token);
+  const decorated = decorateMessagePayload({ caption }, items);
+  const nextCaption = decorated.caption;
+  const entities = decorated.caption_entities;
+  if (typeof nextCaption === "string" && nextCaption !== caption) form.set("caption", nextCaption);
+  if (Array.isArray(entities) && entities.length) form.set("caption_entities", JSON.stringify(entities));
+}
+
 export async function telegram<T>(
   token: string,
   method: string,
