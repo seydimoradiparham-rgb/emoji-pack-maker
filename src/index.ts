@@ -338,7 +338,15 @@ export class UserSession extends DurableObject<Env> {
       }
     }
     if (callback) {
-      if (userId !== OWNER_ID || !(callback.data?.startsWith("editor:") || callback.data?.startsWith("postflow:"))) { await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id, text: "این گزینه در دسترس نیست." }); return; }
+      if (userId !== OWNER_ID || !(callback.data?.startsWith("editor:") || callback.data?.startsWith("postflow:") || callback.data?.startsWith("adminflow:"))) { await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id, text: "این گزینه در دسترس نیست." }); return; }
+      if (callback.data.startsWith("adminflow:")) {
+        const action = callback.data.slice("adminflow:".length);
+        if (action !== "add" && action !== "remove") { await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id, text: "گزینه نامعتبر است." }); return; }
+        await this.storage.put("pendingAdminAction", action);
+        await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id });
+        await this.send(userId, action === "add" ? "شناسه عددی کاربری را که می‌خواهی مدیر شود بفرست." : "شناسه عددی مدیری را که می‌خواهی دسترسی مدیریتی‌اش برداشته شود بفرست.");
+        return;
+      }
       if (callback.data.startsWith("postflow:")) {
         const flowAction = callback.data.slice("postflow:".length);
         const flow = await this.storage.get<{step:string;text:string;entities?:Array<{type:string;offset:number;length:number;custom_emoji_id?:string}>;buttons:Array<{text:string;url:string;icon_custom_emoji_id?:string;style?:string;fallbackEmoji?:string}>;style?:string;label?:string;emojiId?:string;emojiFallback?:string}>("postFlow");
@@ -522,6 +530,12 @@ export class UserSession extends DurableObject<Env> {
         }
       }
     }
+    const pendingAdminAction = await this.storage.get<string>("pendingAdminAction");
+    if (pendingAdminAction && text && !command) {
+      await this.storage.delete("pendingAdminAction");
+      command = pendingAdminAction === "add" ? "/promote" : "/demote";
+      text = command + " " + text;
+    }
     const pendingTosticker = await this.storage.get<boolean>("pendingTosticker");
     if (pendingTosticker && !command && (message.entities ?? []).some((entity) => entity.type === "custom_emoji")) command = "/tosticker";
     const pendingInput = await this.storage.get<{ kind: "getpack" | "mergepack" | "convertpack" }>("pendingInput");
@@ -645,9 +659,13 @@ export class UserSession extends DurableObject<Env> {
       const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
       const response = await access.fetch("https://access.internal/admins");
       const result = await response.json() as { admins: number[] };
-      await this.send(userId, result.admins.length
-        ? "🛡 مدیران Emoji World\n\n" + result.admins.map((id) => "• " + id).join("\n")
-        : "هنوز مدیری اضافه نشده است.");
+      await telegram(this.env.BOT_TOKEN, "sendMessage", {
+        chat_id: userId,
+        text: result.admins.length
+          ? "🛡 مدیران Emoji World\\n\\n" + result.admins.map((id) => "• " + id).join("\\n")
+          : "هنوز مدیری اضافه نشده است.",
+        reply_markup: { inline_keyboard: [[{ text: "➕ افزودن مدیر", callback_data: "adminflow:add" }, { text: "➖ حذف مدیر", callback_data: "adminflow:remove" }], [{ text: "↩️ منوی اصلی", callback_data: "editor:home" }]] },
+      });
       return;
     }
 
