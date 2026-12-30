@@ -16,9 +16,25 @@ The button menu includes: create an emoji pack, download a pack as individual TG
 
 Owner controls include `/texts` to list editable message keys and `/settext key|message` to customize `welcome`, `ask_title`, `invalid_title`, `collecting`, and `idle_prompt`. `/setemoji key|CUSTOM_EMOJI_ID` stores premium custom emoji IDs for supported message/menu locations.
 
-For channel publishing, make the bot an administrator with post permission, then use `/choosechannel` and pick the channel from Telegram’s native selector. You can also use `/channel @username` or a numeric channel ID. Draft a text post with `/post`, add URL buttons with `/button`, check `/preview`, and publish with `/publish`.
+For channel publishing, make the bot an administrator with post permission, then use `/choosechannel` and pick the channel from Telegram’s native selector. You can also use `/channel @username` or a numeric channel ID. `/post` starts the guided button builder with the post body fixed to exactly `.`; it never asks you to enter post text. Configure the buttons, review `/preview`, then `/publish` places the dot-only message into the channel's native Scheduled Messages queue for 24 hours later. You can edit it or send it earlier from Telegram.
 
 The bot creates the set with the first valid TGS file, then adds the remaining files one at a time with `addStickerToSet`. This avoids losing an entire initial batch if one file is invalid. Telegram currently allows up to 200 stickers in a custom emoji set. See the [official Bot API documentation](https://core.telegram.org/bots/api#stickers).
+
+## Native channel scheduling service
+
+The scheduler is a separate persistent Node.js service because the Worker handles the Bot API webhook. Deploy the `mtproto-service/` directory as its own Node container (for example, a Railway service with the repository root directory set to `/mtproto-service`). Configure these private variables on that service:
+
+- `BOT_TOKEN`: same bot token used by the Worker
+- `API_ID` and `API_HASH`: Telegram application credentials
+- `MT_PROTO_SECRET`: a long random shared secret
+- `PORT`: supplied by the hosting platform (optional locally)
+
+Configure these on the Cloudflare Worker:
+
+- `MT_PROTO_URL`: public HTTPS base URL of the scheduler service
+- `MT_PROTO_SECRET`: exactly the same shared secret
+
+Do not put real values in Git or send them in chat. The scheduler rejects requests without the shared secret and accepts only a literal dot as the post body. It schedules for exactly 86,400 seconds after the Publish action. Until the scheduler service is deployed and both sides have their variables configured, Publish safely refuses to send anything and preserves the draft.
 
 ## TGS download and pack extraction
 
@@ -36,7 +52,8 @@ Set the optional Worker variable `STUDIO_URL` to the HTTPS URL of the hosted Min
 
 - **Cloudflare Worker:** receives Telegram webhook updates.
 - **Durable Object (SQLite-backed):** stores each user's upload session and resumes pack creation with alarms.
-- **Telegram Bot API:** reuses Telegram-hosted `file_id` values, so no separate file bucket is needed for the initial version.
+- **Telegram Bot API:** handles the webhook and ordinary bot interactions.
+- **MTProto scheduler service (`mtproto-service/`):** authenticates as the same bot and uses Telegram's native `schedule_date` field; this is what makes the post appear in the channel's real Scheduled Messages list.
 - **TypeScript modules:** `src/index.ts` handles webhook/session flow, `src/telegram.ts` wraps Bot API calls, `src/validation.ts` validates commands and TGS messages, and `src/types.ts` contains shared types.
 
 The job runner deliberately processes the pack over multiple alarm executions rather than trying to add up to 200 files in one long serverless request.
