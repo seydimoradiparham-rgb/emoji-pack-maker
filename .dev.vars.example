@@ -2,3 +2,5 @@
 BOT_TOKEN=123456:replace_me
 WEBHOOK_SECRET=replace_with_a_long_random_secret
 STUDIO_URL=https://your-studio-domain.example
+MT_PROTO_URL=https://your-mtproto-scheduler.example
+MT_PROTO_SECRET=replace_with_the_same_long_random_secret
