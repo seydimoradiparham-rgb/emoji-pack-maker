@@ -410,9 +410,45 @@ export class UserSession extends DurableObject<Env> {
         await this.sendInlineMessage(userId, "دکمه: " + key + "\nمتن فعلی: " + current + "\nآیکون NewsEmoji: " + icon + "\nرنگ: " + style + "\n\nکدام بخش را ویرایش می‌کنی؟", [
           [{ key: "editor_edit_text", text: "✏️ ویرایش متن + ایموجی", callback_data: "editor:infield:text:" + key }],
           [{ key: "editor_choose_pack_emoji", text: "🎨 انتخاب آیکون از پک NewsEmoji", callback_data: "editor:theme:inline:" + key }],
-          [{ key: "editor_button_color", text: "🌈 تغییر رنگ", callback_data: "editor:infield:style:" + key }],
+          [{ key: "editor_button_color", text: "🌈 تغییر رنگ", callback_data: "editor:incolor:" + key }],
           [{ key: "editor_inline_back", text: "↩️ بازگشت", callback_data: "editor:inline" }],
         ]);
+        return;
+      }
+      if (action.startsWith("incolor:")) {
+        const key = action.slice("incolor:".length);
+        await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id });
+        await this.sendInlineMessage(userId, "رنگ دکمه Inline را انتخاب کن:", [
+          [{key:"inline_color_none",text:"بدون رنگ",callback_data:"editor:savecolor:"+key+":none"}],
+          [{key:"inline_color_primary",text:"آبی",callback_data:"editor:savecolor:"+key+":primary"},{key:"inline_color_success",text:"سبز",callback_data:"editor:savecolor:"+key+":success"},{key:"inline_color_danger",text:"قرمز",callback_data:"editor:savecolor:"+key+":danger"}],
+        ]);
+        return;
+      }
+      if (action.startsWith("savecolor:")) {
+        const [, key, style] = action.split(":");
+        if (!key || !["none","primary","success","danger"].includes(style)) { await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id, text: "رنگ نامعتبر است." }); return; }
+        const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+        const saved = await access.fetch("https://access.internal/config", { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({actorId:OWNER_ID,patch:{["inline_style_"+key]:style === "none" ? "" : style}}) });
+        await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id, text: saved.ok ? "رنگ ذخیره شد." : "ذخیره‌سازی ناموفق بود." });
+        await this.send(userId, saved.ok ? "🟢 رنگ دکمه «" + key + "» ذخیره شد." : "🔴 رنگ ذخیره نشد.");
+        return;
+      }
+      if (action.startsWith("menucolor:")) {
+        const key = action.slice("menucolor:".length);
+        await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id });
+        await this.sendInlineMessage(userId, "رنگ دکمه کیبورد معمولی را انتخاب کن:", [
+          [{key:"menu_color_none",text:"بدون رنگ",callback_data:"editor:savemenucolor:"+key+":none"}],
+          [{key:"menu_color_primary",text:"آبی",callback_data:"editor:savemenucolor:"+key+":primary"},{key:"menu_color_success",text:"سبز",callback_data:"editor:savemenucolor:"+key+":success"},{key:"menu_color_danger",text:"قرمز",callback_data:"editor:savemenucolor:"+key+":danger"}],
+        ]);
+        return;
+      }
+      if (action.startsWith("savemenucolor:")) {
+        const [, key, style] = action.split(":");
+        if (!key || !["none","primary","success","danger"].includes(style)) { await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id, text: "رنگ نامعتبر است." }); return; }
+        const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+        const saved = await access.fetch("https://access.internal/config", { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({actorId:OWNER_ID,patch:{["menu_style_"+key]:style === "none" ? "" : style}}) });
+        await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id, text: saved.ok ? "رنگ ذخیره شد." : "ذخیره‌سازی ناموفق بود." });
+        await this.send(userId, saved.ok ? "🟢 رنگ دکمه «" + key + "» ذخیره شد." : "🔴 رنگ ذخیره نشد.");
         return;
       }
       if (action.startsWith("infield:")) {
@@ -462,7 +498,7 @@ export class UserSession extends DurableObject<Env> {
         const fallback:Record<string,string> = {welcome:"✨ به Emoji World خوش اومدی!\n\nاز دکمه‌های منو برای شروع استفاده کن.",ask_title:"اسم پک رو بفرست. عنوان باید بین ۱ تا ۶۴ کاراکتر باشه.",invalid_title:"عنوان نامعتبره؛ یک عنوان ۱ تا ۶۴ کاراکتری بفرست.",collecting:"حالا فایل‌های TGS رو بفرست؛ برای پایان از دکمه «پایان ساخت پک» استفاده کن.",idle_prompt:"برای شروع از دکمه‌های منوی پایین استفاده کن.",newpack:"🧩 ساخت پک ایموجی",getpack:"📥 دانلود پک",mergepack:"🔗 ادغام پک منبع",getsticker:"🎞 دریافت فایل TGS",analyzetgs:"🔎 تحلیل فایل TGS",convertpack:"🎭 تبدیل پک ایموجی به استیکر",mypacks:"🗂 پک‌های من",stats:"📊 آمار من",status:"📈 وضعیت عملیات",done:"✅ پایان ساخت پک",cancel:"❌ لغو عملیات",help:"❔ راهنما"};
         const current = typeof config[textKey] === "string" && config[textKey] ? String(config[textKey]) : fallback[key]; const emoji = typeof config[emojiKey] === "string" && config[emojiKey] ? String(config[emojiKey]) : "تنظیم نشده"; const style = typeof config["menu_style_" + key] === "string" ? String(config["menu_style_" + key]) : "primary";
         await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id});
-        await this.sendInlineMessage(userId,"نسخه فعلی:\n\n"+current+(menu ? "\nرنگ دکمه: "+style : "")+"\n\nمتن را همراه ایموجی(های) سفارشی پریمیوم در یک پیام بفرست. ایموجی را مستقیماً از پنل ایموجی تلگرام انتخاب کن؛ نیازی به شناسه نیست.",[[{key:"editor_edit_text",text:"✏️ ویرایش متن + ایموجی",callback_data:"editor:field:"+(menu?"menu_label:":"message_text:")+key}],...(menu ? [[{key:"editor_choose_pack_emoji",text:"🎨 انتخاب آیکون از پک NewsEmoji",callback_data:"editor:theme:menu:"+key}],[{key:"editor_button_color",text:"🌈 رنگ دکمه",callback_data:"editor:field:menu_style:"+key}]] : []),[{key:"editor_back",text:"↩️ برگشت",callback_data:"editor:"+group}]]); return;
+        await this.sendInlineMessage(userId,"نسخه فعلی:\n\n"+current+(menu ? "\nرنگ دکمه: "+style : "")+"\n\nمتن را همراه ایموجی(های) سفارشی پریمیوم در یک پیام بفرست. ایموجی را مستقیماً از پنل ایموجی تلگرام انتخاب کن؛ نیازی به شناسه نیست.",[[{key:"editor_edit_text",text:"✏️ ویرایش متن + ایموجی",callback_data:"editor:field:"+(menu?"menu_label:":"message_text:")+key}],...(menu ? [[{key:"editor_choose_pack_emoji",text:"🎨 انتخاب آیکون از پک NewsEmoji",callback_data:"editor:theme:menu:"+key}],[{key:"editor_button_color",text:"🌈 رنگ دکمه",callback_data:"editor:menucolor:"+key}]] : []),[{key:"editor_back",text:"↩️ برگشت",callback_data:"editor:"+group}]]); return;
       }
       if (action.startsWith("field:")) { const [,field,key] = action.split(":"); await this.storage.put("editorState",{target:key,field}); const prompts:Record<string,string>={message_text:"متن جدید را در پیام بعدی بفرست.",message_emoji:"شناسه ایموجی سفارشی را بفرست؛ برای حذف «حذف» را بفرست.",menu_label:"عنوان جدید دکمه را بفرست.",menu_emoji:"شناسه ایموجی سفارشی را بفرست؛ برای حذف «حذف» را بفرست.",menu_style:"یکی از این رنگ‌ها را بفرست: primary ، success یا danger."}; await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id}); await this.send(userId,prompts[field] ?? "مقدار جدید را بفرست."); return; }
       await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id }); return;
