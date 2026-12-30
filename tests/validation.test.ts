@@ -142,3 +142,13 @@ test("stripLeadingEmojiFallback removes one leading emoji but keeps the label", 
   assert.equal(stripLeadingEmojiFallback("🧩 ساخت پک ایموجی"), "ساخت پک ایموجی");
   assert.equal(stripLeadingEmojiFallback("ساخت پک ایموجی"), "ساخت پک ایموجی");
 });
+
+test("isHtmlDocument accepts HTML and rejects wrong extensions or invalid content", async () => {
+  const { isHtmlDocument } = await import("../src/validation.ts");
+  assert.equal(isHtmlDocument("studio.html", "<!doctype html><html><body>ok</body></html>"), true);
+  assert.equal(isHtmlDocument("studio.htm", "<html><main>ok</main></html>"), true);
+  assert.equal(isHtmlDocument("studio.txt", "<html></html>"), false);
+  assert.equal(isHtmlDocument("studio.html", "plain text"), false);
+  assert.equal(isHtmlDocument("studio.html", " ".repeat(20)), false);
+  assert.equal(isHtmlDocument("studio.html", "x".repeat(512 * 1024 + 1)), false);
+});
