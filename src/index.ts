@@ -480,6 +480,13 @@ export class UserSession extends DurableObject<Env> {
         done: ["پایان ساخت پک", "پایان دریافت فایل ها", "اتمام ساخت"],
         cancel: ["لغو عملیات", "لغو"],
         help: ["راهنما"],
+        editor: ["ویرایش بات", "ویرایشگر بات", "پنل ویرایش"],
+        post: ["ساخت پست کانال", "پست کانال", "ارسال پست"],
+        choosechannel: ["انتخاب کانال", "اتصال کانال"],
+        admins: ["مدیریت مدیران", "مدیران بات"],
+        users: ["کاربران مجاز", "فهرست کاربران"],
+        texts: ["فهرست متن ها", "فهرست متن‌ها", "ویرایش متن‌ها"],
+        studio: ["باز کردن مینی اپ", "مینی اپ", "استودیو ایموجی"],
       };
       try {
         const menuAccess = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
@@ -1895,6 +1902,12 @@ export class UserSession extends DurableObject<Env> {
       [menuButton("🗂 پک‌های من", "mypacks", "primary"), menuButton("📊 آمار من", "stats", "primary")],
       [menuButton("📈 وضعیت عملیات", "status", "primary"), menuButton("✅ پایان ساخت پک", "done", "success")],
       [menuButton("❌ لغو عملیات", "cancel", "danger"), menuButton("❔ راهنما", "help", "primary")],
+      ...(chatId === OWNER_ID ? [
+        [menuButton("🧩 ویرایش بات", "editor", "primary"), menuButton("📣 ساخت پست کانال", "post", "success")],
+        [menuButton("📡 انتخاب کانال", "choosechannel", "primary"), menuButton("🛡 مدیریت مدیران", "admins", "primary")],
+        [menuButton("👥 کاربران مجاز", "users", "primary"), menuButton("✍️ ویرایش متن‌ها", "texts", "primary")],
+        [menuButton("🎨 باز کردن مینی‌اپ", "studio", "primary")],
+      ] : []),
     ];
     const keyboard = buttons.map(row => row.map(({ text, style, icon_custom_emoji_id }) => ({
       text, style, ...(icon_custom_emoji_id ? { icon_custom_emoji_id } : {}),
