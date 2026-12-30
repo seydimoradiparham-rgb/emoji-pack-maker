@@ -1,4 +1,4 @@
-# Emoji Pack Maker
+# Emoji World
 
 A modular, serverless Telegram bot that collects animated **TGS** files and creates a Telegram **custom emoji** pack.
 
@@ -46,7 +46,7 @@ The job runner deliberately processes the pack over multiple alarm executions ra
      -d "secret_token=<WEBHOOK_SECRET>"
    ```
 
-5. Open `https://<WORKER_HOST>/health`; it should return `{"ok":true,"service":"emoji-pack-maker"}`.
+5. Open `https://<WORKER_HOST>/health`; it should return `{"ok":true,"service":"emoji-world"}`.
 6. Open the bot in Telegram and test with a small batch first.
 
 For CLI deployment, secrets can be set with `npx wrangler secret put BOT_TOKEN` and `npx wrangler secret put WEBHOOK_SECRET`. For dashboard deployment, add them as Worker secrets in the Worker settings.
@@ -93,3 +93,8 @@ Use a secure public HTTPS tunnel only for local webhook testing. For normal use,
 ## Interactive owner editor
 
 The owner can send `/editor` to open a guided Telegram inline-keyboard editor. Choose bot messages or reply-menu buttons, inspect the currently configured value (or built-in default), then select the exact field to change. Text, custom emoji IDs, and menu button styles are edited in separate guided steps. The channel-post section also lets the owner replace the current draft text. `/editmessage` and `/editmenu` remain available for advanced/manual use.
+
+
+## Emoji World admin security
+
+The Mini App authentication endpoint is `POST /api/admin/verify`. It validates Telegram Web App `initData` with the bot token, rejects sessions older than five minutes, and currently grants access only to the configured owner ID. The static HTML file is not yet hosted by this Worker. Do not publish it on a public repository or expose any admin API before every endpoint has its own server-side authorization check. The uploaded editor HTML still needs dependency review and integration before deployment.
