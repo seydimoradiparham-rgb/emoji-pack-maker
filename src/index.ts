@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env, Session, TelegramStickerSet, TelegramUpdate } from "./types.ts";
 import { TelegramApiError, telegram } from "./telegram.ts";
-import { analyzeTgsPayload, cleanCommand, isTgs, isValidUpdate, normalizeMenuLabel, parseStickerSelection, parseStickerSetName, safeTitle, stripLeadingEmojiFallback } from "./validation.ts";
+import { analyzeTgsPayload, cleanCommand, isTgs, isValidUpdate, normalizeMenuLabel, parseStickerSelection, parseStickerSetName, safeTitle, stripLeadingEmojiFallback, isHtmlDocument } from "./validation.ts";
 import { AccessControl, OWNER_ID } from "./access.ts";
 import { createTgsZip } from "./zip.ts";
 import { verifyWebAppUser } from "./webapp-auth.ts";
@@ -302,7 +302,7 @@ export class UserSession extends DurableObject<Env> {
           const response = await fetch(`https://api.telegram.org/file/bot${this.env.BOT_TOKEN}/${file.file_path}`);
           if (!response.ok) throw new Error("HTML download failed");
           const html = await response.text();
-          if (!html.trim() || html.length > 512 * 1024 || !/<\s*(?:!doctype\s+html|html|head|body|main|div)\b/i.test(html)) {
+          if (!isHtmlDocument(fileName, html)) {
             await this.send(userId, "🔴 محتوای فایل HTML معتبر نیست یا از محدودیت اندازه بیشتر است.");
             return;
           }
