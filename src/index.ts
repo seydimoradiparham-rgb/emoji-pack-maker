@@ -448,6 +448,8 @@ export class UserSession extends DurableObject<Env> {
       await this.storage.delete("pendingInput");
       command = "/" + pendingInput.kind;
       text = command + " " + text;
+    } else if (pendingInput && command && command !== "/" + pendingInput.kind) {
+      await this.storage.delete("pendingInput");
     }
     if (userId === OWNER_ID && command === "/editor") { await this.storage.delete("editorState"); await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"🧩 ویرایشگر حرفه‌ای\nنسخه فعلی هر بخش را می‌بینی و فقط همان قسمت را تغییر می‌دهی.",reply_markup:{inline_keyboard:[[ {text:"💬 پیام‌های بات",callback_data:"editor:messages"} ],[{text:"⌨️ دکمه‌های منو",callback_data:"editor:menus"}],[{text:"📣 پیش‌نویس پست کانال",callback_data:"editor:post"}]]}}); return; }
     const editorState = await this.storage.get<{target:string;field:string}>("editorState");
