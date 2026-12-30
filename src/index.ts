@@ -346,7 +346,7 @@ export class UserSession extends DurableObject<Env> {
         const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global")); const response = await access.fetch("https://access.internal/config"); const {config} = await response.json() as {config:Record<string,unknown>};
         if (group === "post") { const draft = await this.storage.get<{text:string;entities?:Array<{type:string;offset:number;length:number;custom_emoji_id?:string}>;buttons:Array<{text:string;url:string}>}>("channelDraft"); if (!draft) { await this.send(userId,"اول با /post یک پیش‌نویس بساز."); return; } await this.storage.put("editorState",{target:"post",field:"post_text"}); await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id}); await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"نسخه فعلی پست:\n\n"+draft.text+"\n\nویرایش یکجای پست و دکمه‌ها: متن پست را بنویس؛ سپس یک خط ---BUTTONS--- و در خط‌های بعدی هر دکمه را به شکل «عنوان | https://example.com» وارد کن. ایموجی پریمیوم را مستقیم داخل عنوان دکمه بگذار. بدون بخش دکمه هم فقط متن پست را بفرست."}); return; }
         const menu = group === "menus"; const textKey = menu ? "menu_text_" + key : "text_" + key; const emojiKey = menu ? "emoji_menu_" + key : "emoji_" + key;
-        const fallback:Record<string,string> = {welcome:"✨ به Emoji World خوش اومدی!\\n\\nاز دکمه‌های منو برای شروع استفاده کن.",ask_title:"اسم پک رو بفرست. عنوان باید بین ۱ تا ۶۴ کاراکتر باشه.",invalid_title:"عنوان نامعتبره؛ یک عنوان ۱ تا ۶۴ کاراکتری بفرست.",collecting:"حالا فایل‌های TGS رو بفرست؛ برای پایان از دکمه «پایان ساخت پک» استفاده کن.",idle_prompt:"برای شروع از دکمه‌های منوی پایین استفاده کن.",newpack:"🧩 ساخت پک ایموجی",getpack:"📥 دانلود پک",mergepack:"🔗 ادغام پک منبع",getsticker:"🎞 دریافت فایل TGS",analyzetgs:"🔎 تحلیل فایل TGS",mypacks:"🗂 پک‌های من",stats:"📊 آمار من",status:"📈 وضعیت عملیات",done:"✅ پایان ساخت پک",cancel:"❌ لغو عملیات",help:"❔ راهنما"};
+        const fallback:Record<string,string> = {welcome:"✨ به Emoji World خوش اومدی!\n\nاز دکمه‌های منو برای شروع استفاده کن.",ask_title:"اسم پک رو بفرست. عنوان باید بین ۱ تا ۶۴ کاراکتر باشه.",invalid_title:"عنوان نامعتبره؛ یک عنوان ۱ تا ۶۴ کاراکتری بفرست.",collecting:"حالا فایل‌های TGS رو بفرست؛ برای پایان از دکمه «پایان ساخت پک» استفاده کن.",idle_prompt:"برای شروع از دکمه‌های منوی پایین استفاده کن.",newpack:"🧩 ساخت پک ایموجی",getpack:"📥 دانلود پک",mergepack:"🔗 ادغام پک منبع",getsticker:"🎞 دریافت فایل TGS",analyzetgs:"🔎 تحلیل فایل TGS",mypacks:"🗂 پک‌های من",stats:"📊 آمار من",status:"📈 وضعیت عملیات",done:"✅ پایان ساخت پک",cancel:"❌ لغو عملیات",help:"❔ راهنما"};
         const current = typeof config[textKey] === "string" && config[textKey] ? String(config[textKey]) : fallback[key]; const emoji = typeof config[emojiKey] === "string" && config[emojiKey] ? String(config[emojiKey]) : "تنظیم نشده"; const style = typeof config["menu_style_" + key] === "string" ? String(config["menu_style_" + key]) : "primary";
         await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id});
         await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"نسخه فعلی:\n\n"+current+(menu ? "\nرنگ دکمه: "+style : "")+"\n\nمتن را همراه ایموجی(های) سفارشی پریمیوم در یک پیام بفرست. ایموجی را مستقیماً از پنل ایموجی تلگرام انتخاب کن؛ نیازی به شناسه نیست.",reply_markup:{inline_keyboard:[[ {text:"✏️ ویرایش متن + ایموجی",callback_data:"editor:field:"+(menu?"menu_label:":"message_text:")+key} ],...(menu ? [[{text:"🎨 رنگ دکمه",callback_data:"editor:field:menu_style:"+key}]] : []),[{text:"↩️ برگشت",callback_data:"editor:"+group}]]}}); return;
@@ -392,7 +392,7 @@ export class UserSession extends DurableObject<Env> {
     // consume the label as ordinary text. Telegram sends button labels as text.
     const pendingEditorState = userId === OWNER_ID ? await this.storage.get<{target:string;field:string}>("editorState") : undefined;
     const pendingPostFlowState = userId === OWNER_ID ? await this.storage.get<{step:string}>("postFlow") : undefined;
-    if (text && !command && !pendingEditorState && !pendingPostFlowState) {
+    if (text && !command) {
       const aliases: Record<string, string[]> = {
         newpack: ["ساخت پک ایموجی", "ساخت پک جدید", "ساخت پک", "پک جدید"],
         getpack: ["دانلود پک", "دریافت پک", "دریافت پک به فایل tgs"],
@@ -973,7 +973,7 @@ export class UserSession extends DurableObject<Env> {
       const argument = text.slice(command.length).trim();
       if (!argument) {
         await this.storage.put("pendingInput", { kind: "getpack" });
-        await this.send(userId, "📥 لینک یا نام پک عمومی را بفرست.\\nمثال: https://t.me/addemoji/PackName\\nبرای انصراف، دکمه لغو عملیات را بزن.");
+        await this.send(userId, "📥 لینک یا نام پک عمومی را بفرست.\nمثال: https://t.me/addemoji/PackName\nبرای انصراف، دکمه لغو عملیات را بزن.");
         return;
       }
       const packName = parseStickerSetName(argument);
@@ -1018,7 +1018,7 @@ export class UserSession extends DurableObject<Env> {
         "🔎 تحلیل TGS: وقتی در حال جمع‌آوری پک نیستی، یک فایل .tgs را به‌صورت سند بفرست تا مشخصات فنی آن بررسی شود.",
         "🗂 پک‌های من و 📊 آمار من: تاریخچه و آمار پک‌های ساخته‌شده را نشان می‌دهند.",
         "همه عملیات‌ها فقط در چت خصوصی و برای کاربران مجاز فعال‌اند."
-      ].join("\\n"));
+      ].join("\n"));
       return;
     }
 
@@ -1217,7 +1217,7 @@ export class UserSession extends DurableObject<Env> {
           const sent = await fetch(`https://api.telegram.org/bot${this.env.BOT_TOKEN}/sendDocument`,{method:"POST",body:form});
           const result = await sent.json() as {ok?:boolean;description?:string};
           if (!sent.ok || !result.ok) throw new Error(result.description ?? "ارسال فایل ناموفق بود.");
-        } catch(error) { await this.send(userId,"🔴 دریافت فایل TGS ناموفق بود.\\n"+(error instanceof Error?error.message:"خطای نامشخص")); }
+        } catch(error) { await this.send(userId,"🔴 دریافت فایل TGS ناموفق بود.\n"+(error instanceof Error?error.message:"خطای نامشخص")); }
         return;
       }
       await this.storage.put("pendingTgsFiles",[{fileId:incoming.fileId,uniqueId:incoming.uniqueId,emoji:incoming.emoji,fileName:incoming.fileName}]);
@@ -1507,7 +1507,7 @@ export class UserSession extends DurableObject<Env> {
     const { config } = await response.json() as { config: Record<string, unknown> };
     const welcome = typeof config.text_welcome === "string" && config.text_welcome
       ? config.text_welcome
-      : "✨ به Emoji World خوش اومدی!\\n\\nاز دکمه‌های پایین برای انتخاب ابزار استفاده کن.";
+      : "✨ به Emoji World خوش اومدی!\n\nاز دکمه‌های پایین برای انتخاب ابزار استفاده کن.";
     const customEntities = Array.isArray(config.entities_welcome)
       ? config.entities_welcome.filter((entity): entity is {type:string;offset:number;length:number;custom_emoji_id:string} =>
           !!entity && typeof entity === "object" &&
@@ -1516,15 +1516,22 @@ export class UserSession extends DurableObject<Env> {
           Number.isInteger((entity as any).length) &&
           typeof (entity as any).custom_emoji_id === "string")
       : [];
-    const menuButton = (fallback: string, key: string, defaultStyle: string) => ({
-      text: typeof config["menu_text_" + key] === "string" && config["menu_text_" + key]
-        ? String(config["menu_text_" + key])
-        : fallback,
-      style: typeof config["menu_style_" + key] === "string" ? String(config["menu_style_" + key]) : defaultStyle,
-      ...(typeof config["emoji_menu_" + key] === "string" && config["emoji_menu_" + key]
-        ? { icon_custom_emoji_id: String(config["emoji_menu_" + key]) }
-        : {}),
-    });
+    const menuButton = (fallback: string, key: string, defaultStyle: string) => {
+      const iconId = typeof config["emoji_menu_" + key] === "string" && config["emoji_menu_" + key]
+        ? String(config["emoji_menu_" + key]) : "";
+      const configuredText = typeof config["menu_text_" + key] === "string" && config["menu_text_" + key]
+        ? String(config["menu_text_" + key]) : fallback;
+      // A custom emoji icon is rendered separately by Telegram. Remove a leading
+      // Unicode fallback emoji so the same icon is not displayed twice.
+      const label = iconId
+        ? configuredText.replace(/^[\\u{1F000}-\\u{1FAFF}\\u{2600}-\\u{27BF}\\u{1F1E6}-\\u{1F1FF}]\\uFE0F?\\s*/u, "")
+        : configuredText;
+      return {
+        text: label,
+        style: typeof config["menu_style_" + key] === "string" ? String(config["menu_style_" + key]) : defaultStyle,
+        ...(iconId ? { icon_custom_emoji_id: iconId } : {}),
+      };
+    };
     const keyboard = [
       [menuButton("🧩 ساخت پک ایموجی", "newpack", "success"), menuButton("📥 دانلود پک", "getpack", "primary")],
       [menuButton("🔗 ادغام پک منبع", "mergepack", "primary"), menuButton("🎞 دریافت فایل TGS", "getsticker", "primary")],
