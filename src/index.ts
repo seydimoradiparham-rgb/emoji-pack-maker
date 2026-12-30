@@ -218,7 +218,25 @@ document.getElementById('f').addEventListener('submit',async e=>{e.preventDefaul
       return new Response("Invalid JSON", { status: 400 });
     }
 
-    const message = update.message ?? update.edited_message;
+    if (message && userId === OWNER_ID) {
+      const pendingKey = await this.storage.get<string>("pendingThemeEmojiKey");
+      if (pendingKey) {
+        const entity = message.entities?.find(item => item.type === "custom_emoji" && item.custom_emoji_id);
+        if (!entity || !message.text) { await this.send(userId, "یک ایموجی سفارشی از پک NewsEmoji بفرست؛ عملیات تنظیم آیکون لغو نشد."); return; }
+        const glyph = Array.from(message.text).find((_, index) => {
+          const start = Array.from(message.text!.slice(0, index)).join("").length;
+          return entity.offset >= start && entity.offset < start + message.text!.slice(start).length;
+        }) ?? "✨";
+        const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+        const configResponse = await access.fetch("https://access.internal/config");
+        const configBody = await configResponse.json() as { config: Record<string, unknown> };
+        await access.fetch("https://access.internal/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorId: OWNER_ID, patch: { ["emoji_menu_" + pendingKey]: entity.custom_emoji_id, ["emoji_menu_fallback_" + pendingKey]: glyph } }) });
+        await this.storage.delete("pendingThemeEmojiKey");
+        await this.send(userId, "آیکون سفارشی برای دکمه " + pendingKey + " ذخیره شد.");
+        return;
+      }
+    }
+
     const userId = message?.from?.id ?? update.callback_query?.from.id;
     if (!userId) return Response.json({ ok: true, ignored: true });
     const incomingChatType = message?.chat.type ?? update.callback_query?.message?.chat.type;
@@ -285,6 +303,13 @@ export class UserSession extends DurableObject<Env> {
         return;
       }
 
+      if (session.state === "extracting" && session.outputMode === "zip") {
+        const owner = await this.storage.get<number>("ownerId");
+        if (owner) await this.send(owner, "🔴 ساخت ZIP کامل نشد و فایل ناقص ارسال نشد. برای تلاش دوباره، دانلود پک را از نو اجرا کن. " + (error instanceof Error ? error.message : "خطای نامشخص"));
+        await this.storage.put("session", { state: "idle" } satisfies Session);
+        await this.storage.deleteAlarm();
+        return;
+      }
       if (session.state === "extracting") {
         session.failed += 1;
         session.nextIndex += 1;
@@ -1185,6 +1210,40 @@ export class UserSession extends DurableObject<Env> {
       } catch (error) {
         await this.send(userId, "🔴 دریافت اطلاعات پک ناموفق بود. لینک یا نام پک را بررسی کن.\n" + (error instanceof Error ? error.message : "خطای نامشخص"));
       }
+      return;
+    }
+
+    if (command === "/loadtheme" || command === "/theme") {
+      if (userId !== OWNER_ID) { await this.send(userId, "این بخش فقط برای مالک بات است."); return; }
+      try {
+        const set = await telegram<TelegramStickerSet>(this.env.BOT_TOKEN, "getStickerSet", { name: "NewsEmoji" });
+        const custom = (set.stickers ?? []).filter(item => item.type === "custom_emoji" && item.custom_emoji_id);
+        if (!custom.length) { await this.send(userId, "پک NewsEmoji دریافت شد، اما ایموجی سفارشی قابل استفاده‌ای در پاسخ تلگرام پیدا نشد."); return; }
+        await this.storage.put("themePack", { name: set.name, title: set.title, ids: custom.map(item => item.custom_emoji_id), loadedAt: Date.now() });
+        let text = "🎨 پک ایموجی رابط Emoji World — " + set.title + "\nتعداد: " + custom.length + "\n\nبرای تنظیم آیکون یک دکمه، دستور /themeemoji را با کلید دکمه بفرست؛ سپس یکی از ایموجی‌های همین فهرست را به بات ارسال کن.\n\n";
+        const entities: Array<{type:"custom_emoji";offset:number;length:number;custom_emoji_id:string}> = [];
+        for (let index = 0; index < custom.length; index++) {
+          const item = custom[index];
+          const glyph = item.emoji || "😀";
+          const line = String(index + 1) + ". " + glyph + " " + (item.custom_emoji_id ?? "") + "\n";
+          const offset = text.length + line.indexOf(glyph);
+          entities.push({ type: "custom_emoji", offset, length: glyph.length, custom_emoji_id: item.custom_emoji_id! });
+          text += line;
+        }
+        await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: text.slice(0, 3900), entities: entities.filter(entity => entity.offset + entity.length <= 3900).slice(0, 100), disable_web_page_preview: true });
+      } catch (error) {
+        await this.send(userId, "دریافت پک NewsEmoji از طریق Bot API ناموفق بود. " + (error instanceof Error ? error.message : "خطای نامشخص"));
+      }
+      return;
+    }
+
+    if (command === "/themeemoji") {
+      if (userId !== OWNER_ID) { await this.send(userId, "این بخش فقط برای مالک بات است."); return; }
+      const key = text.slice(command.length).trim().toLowerCase();
+      const allowed = new Set(["newpack","getpack","mergepack","getsticker","convertpack","analyzetgs","mypacks","stats","status","done","cancel","help"]);
+      if (!allowed.has(key)) { await this.send(userId, "کلید دکمه را مشخص کن. نمونه: /themeemoji newpack"); return; }
+      await this.storage.put("pendingThemeEmojiKey", key);
+      await this.send(userId, "حالا یک ایموجی سفارشی از فهرست NewsEmoji را در یک پیام جداگانه بفرست.");
       return;
     }
 
