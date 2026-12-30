@@ -487,6 +487,7 @@ export class UserSession extends DurableObject<Env> {
         users: ["کاربران مجاز", "فهرست کاربران"],
         texts: ["فهرست متن ها", "فهرست متن‌ها", "ویرایش متن‌ها"],
         studio: ["باز کردن مینی اپ", "مینی اپ", "استودیو ایموجی"],
+        tosticker: ["تبدیل ایموجی به استیکر", "تبدیل یک ایموجی", "ایموجی به استیکر"],
       };
       try {
         const menuAccess = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
@@ -521,6 +522,8 @@ export class UserSession extends DurableObject<Env> {
         }
       }
     }
+    const pendingTosticker = await this.storage.get<boolean>("pendingTosticker");
+    if (pendingTosticker && !command && (message.entities ?? []).some((entity) => entity.type === "custom_emoji")) command = "/tosticker";
     const pendingInput = await this.storage.get<{ kind: "getpack" | "mergepack" | "convertpack" }>("pendingInput");
     if (pendingInput && text && !command) {
       await this.storage.delete("pendingInput");
@@ -1152,9 +1155,11 @@ export class UserSession extends DurableObject<Env> {
         .filter((entity) => entity.type === "custom_emoji" && typeof entity.custom_emoji_id === "string")
         .map((entity) => entity.custom_emoji_id as string);
       if (ids.length !== 1) {
-        await this.send(userId, "برای تبدیل یک ایموجی، دستور /tosticker را همراه دقیقاً یک ایموجی سفارشی متحرک در همان پیام بفرست.");
+        await this.storage.put("pendingTosticker", true);
+        await this.send(userId, "ایموجی سفارشی متحرکی را که می‌خواهی تبدیل شود در پیام بعدی بفرست. برای لغو، دکمه «لغو عملیات» را بزن.");
         return;
       }
+      await this.storage.delete("pendingTosticker");
       try {
         const [source] = await telegram<Array<{ file_id:string; is_animated?:boolean; is_video?:boolean; emoji?:string }>>(
           this.env.BOT_TOKEN, "getCustomEmojiStickers", { custom_emoji_ids: ids },
@@ -1331,8 +1336,8 @@ export class UserSession extends DurableObject<Env> {
         "📥 دانلود پک: دکمه دانلود پک را بزن و لینک یا نام پک عمومی را بفرست؛ فایل‌های TGS جداگانه ارسال می‌شوند.",
         "🔗 ادغام پک: ابتدا ساخت پک را شروع کن، سپس ادغام پک منبع را بزن و لینک پک را وارد کن.",
         "🎞 دریافت TGS: یک استیکر متحرک را مستقیماً در چت بفرست تا فایل اصلی TGS را دریافت کنی.",
-        "🎭 تبدیل یک ایموجی: /tosticker را همراه یک ایموجی سفارشی متحرک در همان پیام بفرست تا به‌صورت استیکر معمولی ارسال شود.",
-        "🎭 تبدیل پک: /convertpack و لینک پک ایموجی را بفرست؛ بات پک استیکر معمولی می‌سازد و پک‌های بزرگ‌تر از ۱۲۰ ایموجی را به چند قسمت تقسیم می‌کند.",
+        "🎭 تبدیل یک ایموجی: دکمه «تبدیل ایموجی به استیکر» را بزن و ایموجی سفارشی متحرک را در پیام بعدی بفرست.",
+        "🎭 تبدیل پک: دکمه «تبدیل پک به استیکر» را بزن و لینک پک ایموجی را وارد کن؛ پک‌های بزرگ‌تر از ۱۲۰ ایموجی به چند قسمت تقسیم می‌شوند.",
         "🔎 تحلیل TGS: وقتی در حال جمع‌آوری پک نیستی، یک فایل .tgs را به‌صورت سند بفرست تا مشخصات فنی آن بررسی شود.",
         "🗂 پک‌های من و 📊 آمار من: تاریخچه و آمار پک‌های ساخته‌شده را نشان می‌دهند.",
         "همه عملیات‌ها فقط در چت خصوصی و برای کاربران مجاز فعال‌اند."
@@ -1361,6 +1366,7 @@ export class UserSession extends DurableObject<Env> {
     }
 
     if (command === "/cancel") {
+      await this.storage.delete("pendingTosticker");
       await this.storage.delete("pendingInput");
       await this.storage.delete("pendingTgsFiles");
       await this.storage.delete("awaitingAnalysis");
@@ -1907,6 +1913,7 @@ export class UserSession extends DurableObject<Env> {
         [menuButton("📡 انتخاب کانال", "choosechannel", "primary"), menuButton("🛡 مدیریت مدیران", "admins", "primary")],
         [menuButton("👥 کاربران مجاز", "users", "primary"), menuButton("✍️ ویرایش متن‌ها", "texts", "primary")],
         [menuButton("🎨 باز کردن مینی‌اپ", "studio", "primary")],
+        [menuButton("🎭 تبدیل ایموجی به استیکر", "tosticker", "primary")],
       ] : []),
     ];
     const keyboard = buttons.map(row => row.map(({ text, style, icon_custom_emoji_id }) => ({
