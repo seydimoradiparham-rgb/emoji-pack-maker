@@ -10,38 +10,132 @@ export class TelegramApiError extends Error {
   }
 }
 
+type ThemeEmoji = { id: string; emoji: string };
+let themeCache: { items: ThemeEmoji[]; expiresAt: number } | undefined;
+let themeLoading: Promise<ThemeEmoji[]> | undefined;
+
+// Load the owner's NewsEmoji pack once per Worker isolate and reuse it for
+// every bot message and keyboard. A short cache avoids an API lookup per send.
+async function getThemeEmojiItems(token: string): Promise<ThemeEmoji[]> {
+  if (themeCache && themeCache.expiresAt > Date.now()) return themeCache.items;
+  if (themeLoading) return themeLoading;
+  themeLoading = (async () => {
+    try {
+      const response = await fetch(`https://api.telegram.org/bot${token}/getStickerSet`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: "NewsEmoji" }),
+      });
+      const body = await response.json() as {
+        ok?: boolean;
+        result?: { stickers?: Array<{ type?: string; custom_emoji_id?: string; emoji?: string }> };
+      };
+      const items = body.ok
+        ? (body.result?.stickers ?? [])
+            .filter((item) => item.type === "custom_emoji" && !!item.custom_emoji_id && !!item.emoji)
+            .map((item) => ({ id: item.custom_emoji_id!, emoji: item.emoji! }))
+        : [];
+      themeCache = { items, expiresAt: Date.now() + 5 * 60 * 1000 };
+      return items;
+    } catch {
+      return themeCache?.items ?? [];
+    } finally {
+      themeLoading = undefined;
+    }
+  })();
+  return themeLoading;
+}
+
+function decorateMessagePayload(payload: Record<string, unknown>, items: ThemeEmoji[]): Record<string, unknown> {
+  if (!items.length) return payload;
+  const next: Record<string, unknown> = { ...payload };
+  if (typeof payload.text === "string") {
+    const existing = Array.isArray(payload.entities) ? payload.entities as Array<Record<string, unknown>> : [];
+    const additions: Array<Record<string, unknown>> = [];
+    const occupied = existing
+      .filter((entity) => Number.isInteger(entity.offset) && Number.isInteger(entity.length))
+      .map((entity) => [Number(entity.offset), Number(entity.offset) + Number(entity.length)] as const);
+    const candidates = [...items].sort((a, b) => b.emoji.length - a.emoji.length);
+    for (const item of candidates) {
+      let from = 0;
+      while (from < payload.text.length && additions.length < 100) {
+        const offset = payload.text.indexOf(item.emoji, from);
+        if (offset < 0) break;
+        const end = offset + item.emoji.length;
+        const overlaps = occupied.some(([start, stop]) => offset < stop && end > start) ||
+          additions.some((entity) => offset < Number(entity.offset) + Number(entity.length) && end > Number(entity.offset));
+        if (!overlaps) additions.push({ type: "custom_emoji", offset, length: item.emoji.length, custom_emoji_id: item.id });
+        from = end;
+      }
+    }
+    if (additions.length) next.entities = [...existing, ...additions].sort((a, b) => Number(a.offset) - Number(b.offset));
+  }
+
+  const markup = payload.reply_markup;
+  if (markup && typeof markup === "object") {
+    const source = markup as Record<string, unknown>;
+    const updated: Record<string, unknown> = { ...source };
+    for (const field of ["keyboard", "inline_keyboard"]) {
+      const rows = source[field];
+      if (!Array.isArray(rows)) continue;
+      updated[field] = rows.map((row) => Array.isArray(row) ? row.map((button) => {
+        if (!button || typeof button !== "object") return button;
+        const value = button as Record<string, unknown>;
+        if (typeof value.text !== "string" || value.icon_custom_emoji_id) return button;
+        const match = items.find((item) => value.text!.startsWith(item.emoji));
+        return match ? { ...value, icon_custom_emoji_id: match.id } : button;
+      }) : row);
+    }
+    next.reply_markup = updated;
+  }
+  return next;
+}
+
 export async function telegram<T>(
   token: string,
   method: string,
   payload: Record<string, unknown>,
 ): Promise<T> {
-  let response: Response;
-  try {
-    response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-  } catch (error) {
-    throw new TelegramApiError(
-      error instanceof Error ? error.message : "Network error",
-      undefined,
-      true,
-    );
+  const request = async (body: Record<string, unknown>): Promise<{ response: Response; parsed: TelegramResult<T> }> => {
+    let response: Response;
+    try {
+      response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    } catch (error) {
+      throw new TelegramApiError(error instanceof Error ? error.message : "Network error", undefined, true);
+    }
+    let parsed: TelegramResult<T>;
+    try {
+      parsed = await response.json() as TelegramResult<T>;
+    } catch {
+      throw new TelegramApiError("Telegram returned an unreadable response", undefined, true);
+    }
+    return { response, parsed };
+  };
+
+  let attemptPayload = payload;
+  let decorated = false;
+  if (method === "sendMessage") {
+    const items = await getThemeEmojiItems(token);
+    const candidate = decorateMessagePayload(payload, items);
+    decorated = candidate !== payload && (candidate.entities !== payload.entities || candidate.reply_markup !== payload.reply_markup);
+    if (decorated) attemptPayload = candidate;
   }
 
-  let body: TelegramResult<T>;
-  try {
-    body = await response.json() as TelegramResult<T>;
-  } catch {
-    throw new TelegramApiError("Telegram returned an unreadable response", undefined, true);
+  let { response, parsed } = await request(attemptPayload);
+  // If Telegram rejects a stale/unsupported NewsEmoji ID, retry the exact
+  // original message so custom theming can never block a bot workflow.
+  if ((!response.ok || !parsed.ok) && decorated) {
+    ({ response, parsed } = await request(payload));
   }
-
-  if (!response.ok || !body.ok) {
-    const code = body.ok ? response.status : body.error_code ?? response.status;
-    const retryAfter = body.ok ? undefined : body.parameters?.retry_after;
-    const message = body.ok ? response.statusText : body.description ?? "Telegram API error";
+  if (!response.ok || !parsed.ok) {
+    const code = parsed.ok ? response.status : parsed.error_code ?? response.status;
+    const retryAfter = parsed.ok ? undefined : parsed.parameters?.retry_after;
+    const message = parsed.ok ? response.statusText : parsed.description ?? "Telegram API error";
     throw new TelegramApiError(message, retryAfter, code === 429 || code >= 500);
   }
-  return body.result;
+  return parsed.result;
 }
