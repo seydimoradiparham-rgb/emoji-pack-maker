@@ -120,3 +120,10 @@ test("analyzeTgsPayload rejects invalid gzip and malformed animation metadata", 
   const bytes = new Uint8Array(await new Response(compressed).arrayBuffer());
   await assert.rejects(() => analyzeTgsPayload(bytes), /metadata/);
 });
+
+test("normalizeMenuLabel matches Persian reply-keyboard labels with emoji", async () => {
+  const { normalizeMenuLabel } = await import("../src/validation.ts");
+  assert.equal(normalizeMenuLabel("🧩 ساخت پک ایموجی"), normalizeMenuLabel("ساخت پک ایموجی"));
+  assert.equal(normalizeMenuLabel("📥 دانلود پک"), normalizeMenuLabel("دانلود پک"));
+  assert.equal(normalizeMenuLabel("پایان ساخت پک"), normalizeMenuLabel("پایان‌ ساخت پک"));
+});
