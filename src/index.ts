@@ -2137,9 +2137,11 @@ export class UserSession extends DurableObject<Env> {
         const configuredIcon = config["inline_emoji_" + key];
         const automaticThemeIcon = themeItems.find(item => item.id && item.emoji && text.startsWith(item.emoji));
         const iconId = typeof configuredIcon === "string" && configuredIcon ? configuredIcon : (typeof suppliedIcon === "string" ? suppliedIcon : (automaticThemeIcon?.id ?? ""));
-        const label = iconId ? stripLeadingEmojiFallback(rawLabel) : rawLabel;
         const savedFallback = config["inline_emoji_fallback_" + key];
         const fallbackIcon = typeof savedFallback === "string" && savedFallback ? savedFallback : (automaticThemeIcon?.emoji ?? "");
+        const label = iconId && fallbackIcon && rawLabel.startsWith(fallbackIcon)
+          ? rawLabel.slice(fallbackIcon.length).replace(/^\\s+/, "")
+          : rawLabel;
         const configuredStyle = config["inline_style_" + key];
         const candidateStyle = typeof configuredStyle === "string" ? configuredStyle : suppliedStyle;
         const style = typeof candidateStyle === "string" && ["primary", "success", "danger"].includes(candidateStyle) ? candidateStyle : "";
