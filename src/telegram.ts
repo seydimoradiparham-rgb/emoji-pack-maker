@@ -70,12 +70,23 @@ const semanticEmojiHints: Array<{ words: string[]; emoji: string[] }> = [
   { words: ["تأیید", "تایید", "approve", "confirm"], emoji: ["✅", "☑️"] },
   { words: ["خطا", "ناموفق", "error", "failed"], emoji: ["⚠️", "❗"] },
 ];
+function normalizeEmoji(value: string): string {
+  return value.normalize("NFC").replace(/[\\uFE0E\\uFE0F\\u200D]/g, "");
+}
+
+function leadingThemeEmoji(label: string, items: ThemeEmoji[]): ThemeEmoji | undefined {
+  const normalizedLabel = normalizeEmoji(label);
+  return items
+    .filter((item) => normalizedLabel.startsWith(normalizeEmoji(item.emoji)))
+    .sort((a, b) => b.emoji.length - a.emoji.length)[0];
+}
+
 function semanticThemeMatch(label: string, items: ThemeEmoji[]): ThemeEmoji | undefined {
   const normalized = label.toLocaleLowerCase();
   for (const hint of semanticEmojiHints) {
     if (!hint.words.some((word) => normalized.includes(word))) continue;
     for (const glyph of hint.emoji) {
-      const match = items.find((item) => item.emoji === glyph);
+      const match = items.find((item) => normalizeEmoji(item.emoji) === normalizeEmoji(glyph));
       if (match) return match;
     }
   }
@@ -138,7 +149,7 @@ function decorateMessagePayload(payload: Record<string, unknown>, items: ThemeEm
         if (typeof label !== "string") return button;
         // A button icon is rendered separately by Telegram. Remove the same
         // leading Unicode glyph from its text to avoid showing it twice.
-        const leadingMatch = items.find((item) => label.startsWith(item.emoji));
+        const leadingMatch = leadingThemeEmoji(label, items);
         const match = leadingMatch ?? semanticThemeMatch(label, items);
         const updatedButton: Record<string, unknown> = { ...value };
         if (field === "inline_keyboard" && !updatedButton.style) {
@@ -148,7 +159,14 @@ function decorateMessagePayload(payload: Record<string, unknown>, items: ThemeEm
           if (!updatedButton.icon_custom_emoji_id) updatedButton.icon_custom_emoji_id = match.id;
           // Only remove a glyph when that exact glyph was visibly at the start.
           // Semantic matches supply an icon without changing the button wording.
-          if (leadingMatch) updatedButton.text = label.slice(leadingMatch.emoji.length).replace(/^\s+/, "");
+          if (leadingMatch) {
+            let end = 0;
+            for (const point of Array.from(label)) {
+              end += point.length;
+              if (normalizeEmoji(label.slice(0, end)) === normalizeEmoji(leadingMatch.emoji)) break;
+            }
+            updatedButton.text = label.slice(end).replace(/^\\s+/, "");
+          }
         }
         return updatedButton;
       }) : row);
