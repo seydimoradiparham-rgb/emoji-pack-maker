@@ -1153,7 +1153,7 @@ export class UserSession extends DurableObject<Env> {
       try {
         const file = await telegram<{ file_path?: string }>(this.env.BOT_TOKEN, "getFile", { file_id: message.sticker.file_id });
         if (!file.file_path) throw new Error("مسیر فایل از تلگرام دریافت نشد.");
-        const response = await fetch(\`https://api.telegram.org/file/bot\${this.env.BOT_TOKEN}/\${file.file_path}\`);
+        const response = await fetch(`https://api.telegram.org/file/bot${this.env.BOT_TOKEN}/${file.file_path}`);
         if (!response.ok) throw new Error("دانلود فایل از تلگرام ناموفق بود.");
         const bytes = await response.arrayBuffer();
         if (bytes.byteLength < 3 || bytes.byteLength > 64 * 1024) throw new Error("اندازه فایل خارج از محدوده TGS است.");
@@ -1162,7 +1162,7 @@ export class UserSession extends DurableObject<Env> {
         const form = new FormData();
         form.set("chat_id", String(userId));
         form.set("document", new File([bytes], "emoji.tgs", { type: "application/x-tgsticker" }));
-        const sent = await fetch(\`https://api.telegram.org/bot\${this.env.BOT_TOKEN}/sendDocument\`, { method: "POST", body: form });
+        const sent = await fetch(`https://api.telegram.org/bot${this.env.BOT_TOKEN}/sendDocument`, { method: "POST", body: form });
         const result = await sent.json() as { ok?: boolean; description?: string };
         if (!sent.ok || !result.ok) throw new Error(result.description ?? "ارسال فایل ناموفق بود.");
         return;
