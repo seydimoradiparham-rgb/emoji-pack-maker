@@ -1174,18 +1174,16 @@ export class UserSession extends DurableObject<Env> {
         if (!response.ok) throw new Error("دانلود فایل از تلگرام ناموفق بود.");
         const bytes = new Uint8Array(await response.arrayBuffer());
         const report = await analyzeTgsPayload(bytes);
-        await this.send(userId, [
-          "🔎 گزارش تحلیل فایل TGS", "",
-          "ابعاد: " + report.width + " × " + report.height,
-          "نرخ فریم: " + report.frameRate + " FPS",
-          "تعداد فریم: " + report.frames,
-          "مدت انیمیشن: " + report.durationSeconds + " ثانیه",
-          "لایه‌ها: " + report.layers,
-          "دارایی‌ها: " + report.assets,
-          "نسخه Lottie: " + report.version,
-          "حجم فایل: " + bytes.byteLength + " بایت", "",
-          "فایل فقط بررسی شد و محتوای اصلی آن تغییر نکرد."
-        ].join("\\n"));
+        await this.sendRichTable(userId, "🔎 گزارش تحلیل فایل TGS", [
+          ["ابعاد", report.width + " × " + report.height],
+          ["نرخ فریم", report.frameRate + " FPS"],
+          ["تعداد فریم", String(report.frames)],
+          ["مدت انیمیشن", report.durationSeconds + " ثانیه"],
+          ["لایه‌ها", String(report.layers)],
+          ["دارایی‌ها", String(report.assets)],
+          ["نسخه Lottie", report.version],
+          ["حجم فایل", bytes.byteLength + " بایت"],
+        ]);
       } catch (error) {
         await this.send(userId, "🔴 تحلیل فایل TGS ناموفق بود.\\n" + (error instanceof Error ? error.message : "خطای نامشخص"));
       }
