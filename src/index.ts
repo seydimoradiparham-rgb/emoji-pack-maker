@@ -881,9 +881,9 @@ export class UserSession extends DurableObject<Env> {
     if (command === "/post") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
       await this.storage.delete("editorState");
-      await this.storage.put("channelDraft", { text: ".", entities: [], buttons: [] });
-      await this.storage.delete("postFlow");
-      await this.send(userId, "📝 پیش‌نویس پست با متن ثابت «.» ساخته شد. حالا دکمه‌ها و تنظیمات دلخواهت را اضافه/ویرایش کن. متن پست از طرف بات تغییر نمی‌کند؛ در زمان‌بندی واقعی، خودت آن را داخل تلگرام ویرایش می‌کنی.\n\n🔎 برای بررسی: /preview");
+      await this.storage.put("postFlow", { step: "button_color", text: ".", entities: [], buttons: [] });
+      await this.storage.delete("channelDraft");
+      await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "📝 متن پست به‌صورت ثابت «.» تنظیم شد و دیگر از تو متن نمی‌گیرم.\n\nمرحله ۱ از ۳ — رنگ دکمه را انتخاب کن:", reply_markup: { inline_keyboard: [[{ text: "بدون رنگ", callback_data: "postflow:color:none" }], [{ text: "آبی", callback_data: "postflow:color:primary" }, { text: "سبز", callback_data: "postflow:color:success" }, { text: "قرمز", callback_data: "postflow:color:danger" }]] } });
       return;
     }
 
