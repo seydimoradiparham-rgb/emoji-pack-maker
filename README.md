@@ -7,9 +7,9 @@ A modular, serverless Telegram bot that collects animated **TGS** files and crea
 ## User flow
 
 1. Send `/start`.
-2. Send `/newpack` and enter a pack title (1–64 characters).
-3. Send 1–200 TGS files, in one or multiple messages.
-4. Send `/done`.
+2. You can either press **ساخت پک ایموجی** and enter a title, or simply send one or more `.tgs` files / animated TGS stickers; the bot collects them and asks for the pack title.
+3. Send up to 200 TGS files in one or multiple messages.
+4. Press **پایان ساخت پک**.
 5. The bot validates the upload list, creates the pack, adds the remaining items in resumable steps, and returns the `t.me/addemoji/` link.
 
 The button menu includes: create an emoji pack, download a pack as individual TGS files, merge a source pack into the pack being built, receive a TGS file from an animated sticker, inspect personal pack history and stats, check operation status, finish a pack, cancel, and open help. Owner commands: `/admin`, `/allow`, `/deny`, `/users`, `/settext`, `/texts`, `/setemoji`, `/choosechannel`, `/channel`, `/post`, `/button`, `/draft`, `/preview`, `/clearbuttons`, and `/publish`. Each draft supports up to 8 URL buttons.
@@ -23,7 +23,7 @@ The bot creates the set with the first valid TGS file, then adds the remaining f
 ## TGS download and pack extraction
 
 - Send an animated TGS sticker to the bot while no pack is being collected to receive its original TGS bytes as a standalone document.\n- Send a `.tgs` document while idle to receive a technical report with dimensions, frame rate, frame count, duration, layers, assets, and Lottie version. Expanded JSON is capped at 1 MiB.
-- Use `/getpack https://t.me/addemoji/PackName` to extract animated TGS files from a public sticker/emoji set. Each file is downloaded from Telegram and sent separately; the job is resumable and can be checked with `/status` or stopped with `/cancel`.
+- Use `/getpack https://t.me/addemoji/PackName` to extract animated TGS files from a public sticker/emoji set. After the pack is read, choose **all**, one item number, comma-separated numbers such as `1,4,8`, or a range such as `3-7`. Each selected file is downloaded from Telegram and sent separately; the job is resumable and can be checked with `/status` or stopped with `/cancel`.
 - Start `/newpack`, enter a title, then use `/mergepack https://t.me/addemoji/PackName` to add the source pack's animated TGS items into the destination pack. Duplicates are skipped and the 200-item Telegram limit is enforced. Finish with `/done`.
 - `/mypacks` lists the latest 10 packs created by the user; `/stats` reports their saved pack count and total sticker count. The history is stored in that user's Durable Object.
 
