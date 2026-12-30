@@ -1,6 +1,7 @@
 export type Env = {
   BOT_TOKEN: string;
   WEBHOOK_SECRET: string;
+  STUDIO_URL?: string;
   SESSIONS: DurableObjectNamespace;
   ACCESS: DurableObjectNamespace;
 };
