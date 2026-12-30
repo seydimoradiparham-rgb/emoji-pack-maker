@@ -5,6 +5,7 @@ import { analyzeTgsPayload, cleanCommand, isTgs, isValidUpdate, normalizeMenuLab
 import { AccessControl, OWNER_ID } from "./access.ts";
 import { createTgsZip } from "./zip.ts";
 import { verifyWebAppUser } from "./webapp-auth.ts";
+import { vectorizePng } from "./vectorize.ts";
 
 export { AccessControl };
 
@@ -324,6 +325,30 @@ export class UserSession extends DurableObject<Env> {
         }
       }
     }
+    if (message?.document && (await this.storage.get<boolean>("awaitingPngToSvg"))) {
+      const fileName = message.document.file_name ?? "";
+      if (!/\.png$/i.test(fileName)) { await this.send(userId,"فقط فایل PNG ثابت بفرست. برای لغو، دکمهٔ لغو عملیات را بزن."); return; }
+      try {
+        if ((message.document.file_size ?? 0) > 5*1024*1024) throw new Error("فایل PNG بزرگ‌تر از ۵ مگابایت است.");
+        const file = await telegram<{file_path?:string}>(this.env.BOT_TOKEN,"getFile",{file_id:message.document.file_id});
+        if (!file.file_path) throw new Error("مسیر فایل از تلگرام دریافت نشد.");
+        const downloaded = await fetch("https://api.telegram.org/file/bot"+this.env.BOT_TOKEN+"/"+file.file_path);
+        if (!downloaded.ok) throw new Error("دانلود PNG ناموفق بود.");
+        const result = vectorizePng(new Uint8Array(await downloaded.arrayBuffer()));
+        const form = new FormData();
+        form.set("chat_id",String(userId));
+        form.set("document",new File([result.svg],"vectorized.svg",{type:"image/svg+xml"}));
+        form.set("caption","🟢 بردارسازی واقعی انجام شد.\nابعاد: "+result.width+"×"+result.height+"\nحجم PNG: "+result.inputBytes.toLocaleString("en")+" بایت\nحجم SVG: "+result.outputBytes.toLocaleString("en")+" بایت");
+        const sent = await fetch("https://api.telegram.org/bot"+this.env.BOT_TOKEN+"/sendDocument",{method:"POST",body:form});
+        const sentBody = await sent.json() as {ok?:boolean;description?:string};
+        if (!sent.ok || !sentBody.ok) throw new Error(sentBody.description || "ارسال SVG ناموفق بود.");
+        await this.storage.delete("awaitingPngToSvg");
+      } catch(error) {
+        await this.storage.delete("awaitingPngToSvg");
+        await this.send(userId,"🔴 تبدیل PNG به SVG انجام نشد.\n"+(error instanceof Error ? error.message : "خطای نامشخص"));
+      }
+      return;
+    }
     if (message && userId === OWNER_ID) {
       const pendingKey = await this.storage.get<string>("pendingThemeEmojiKey");
       if (pendingKey) {
@@ -382,6 +407,7 @@ export class UserSession extends DurableObject<Env> {
         }
         if (action === "cancel") {
           await this.storage.delete("pendingInput");
+          await this.storage.delete("awaitingPngToSvg");
           await this.storage.put("session",{state:"idle"} satisfies Session);
           await this.storage.deleteAlarm();
           await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id,text:"لغو شد."});
@@ -438,7 +464,7 @@ export class UserSession extends DurableObject<Env> {
       if (action === "inline") {
         const catalog: Array<[string,string]> = [
           ["editor_home_messages","💬 پیام‌ها"],["editor_home_menus","⌨️ کیبورد معمولی"],["editor_home_inline","🔘 دکمه‌های Inline"],["editor_home_post","📣 پیش‌نویس پست"],
-          ["editor_pick_messages","📄 انتخاب پیام"],["editor_pick_menus","🧩 انتخاب دکمه"],["editor_pick_messages_welcome","👋 خوش‌آمدگویی"],["editor_pick_messages_ask_title","🏷 درخواست نام پک"],["editor_pick_messages_invalid_title","⚠️ عنوان نامعتبر"],["editor_pick_messages_collecting","📥 راهنمای دریافت فایل"],["editor_pick_messages_idle_prompt","💡 پیام حالت عادی"],["editor_pick_menus_newpack","🧩 ساخت پک"],["editor_pick_menus_getpack","📥 دانلود پک"],["editor_pick_menus_mergepack","🔗 ادغام پک"],["editor_pick_menus_getsticker","🎞 دریافت TGS"],["editor_pick_menus_analyzetgs","🔎 تحلیل TGS"],["editor_pick_menus_convertpack","🎭 تبدیل به استیکر"],["editor_pick_menus_mypacks","🗂 پک‌های من"],["editor_pick_menus_stats","📊 آمار"],["editor_pick_menus_status","📈 وضعیت"],["editor_pick_menus_done","✅ پایان ساخت"],["editor_pick_menus_cancel","❌ لغو"],["editor_pick_menus_help","❔ راهنما"],["editor_pick_post_post","📝 متن پست"],["editor_edit_text","✏️ ویرایش متن"],["editor_choose_pack_emoji","🎨 انتخاب ایموجی از پک"],["editor_button_color","🌈 رنگ دکمه"],["editor_back","↩️ بازگشت"],
+          ["editor_pick_messages","📄 انتخاب پیام"],["editor_pick_menus","🧩 انتخاب دکمه"],["editor_pick_messages_welcome","👋 خوش‌آمدگویی"],["editor_pick_messages_ask_title","🏷 درخواست نام پک"],["editor_pick_messages_invalid_title","⚠️ عنوان نامعتبر"],["editor_pick_messages_collecting","📥 راهنمای دریافت فایل"],["editor_pick_messages_idle_prompt","💡 پیام حالت عادی"],["editor_pick_menus_newpack","🧩 ساخت پک"],["editor_pick_menus_getpack","📥 دانلود پک"],["editor_pick_menus_png2svg","🖼 PNG به SVG"],["editor_pick_menus_mergepack","🔗 ادغام پک"],["editor_pick_menus_getsticker","🎞 دریافت TGS"],["editor_pick_menus_analyzetgs","🔎 تحلیل TGS"],["editor_pick_menus_convertpack","🎭 تبدیل به استیکر"],["editor_pick_menus_mypacks","🗂 پک‌های من"],["editor_pick_menus_stats","📊 آمار"],["editor_pick_menus_status","📈 وضعیت"],["editor_pick_menus_done","✅ پایان ساخت"],["editor_pick_menus_cancel","❌ لغو"],["editor_pick_menus_help","❔ راهنما"],["editor_pick_post_post","📝 متن پست"],["editor_edit_text","✏️ ویرایش متن"],["editor_choose_pack_emoji","🎨 انتخاب ایموجی از پک"],["editor_button_color","🌈 رنگ دکمه"],["editor_back","↩️ بازگشت"],
           ["admin_add","➕ افزودن مدیر"],["admin_remove","➖ حذف مدیر"],["admin_home","↩️ منوی اصلی"],
           ["post_color_none","بدون رنگ"],["post_color_primary","آبی"],["post_color_success","سبز"],["post_color_danger","قرمز"],["post_add_button","➕ افزودن دکمه دیگر"],["post_done","✅ پایان و ذخیره"],["inline_color_none","بدون رنگ"],["inline_color_primary","آبی"],["inline_color_success","سبز"],["inline_color_danger","قرمز"],["menu_color_none","بدون رنگ"],["menu_color_primary","آبی"],["menu_color_success","سبز"],["menu_color_danger","قرمز"],
           ["studio_open","🎨 باز کردن Emoji World Studio"],["admin_editor_open","🧩 باز کردن ویرایشگر حرفه‌ای"],["editor_inline_back","↩️ بازگشت از ویرایشگر Inline"],["picker_remove_icon","🧹 حذف آیکون"],["picker_cancel","↩️ بازگشت از انتخاب ایموجی"],["picker_previous","⬅️ صفحه قبل"],["picker_next","صفحه بعد ➡️"],["post_draft_button_0","دکمه پست ۱"],["post_draft_button_1","دکمه پست ۲"],["post_draft_button_2","دکمه پست ۳"],["post_draft_button_3","دکمه پست ۴"],["post_draft_button_4","دکمه پست ۵"],["post_draft_button_5","دکمه پست ۶"],["post_draft_button_6","دکمه پست ۷"],["post_draft_button_7","دکمه پست ۸"]
@@ -461,7 +487,7 @@ export class UserSession extends DurableObject<Env> {
         const defaultInlineLabels: Record<string,string> = {
           editor_home_messages:"💬 پیام‌ها",editor_home_menus:"⌨️ کیبورد معمولی",editor_home_inline:"🔘 دکمه‌های Inline",editor_home_post:"📣 پیش‌نویس پست",
           editor_pick_messages:"📄 انتخاب پیام",editor_pick_menus:"🧩 انتخاب دکمه",editor_pick_messages_welcome:"👋 خوش‌آمدگویی",editor_pick_messages_ask_title:"🏷 درخواست نام پک",editor_pick_messages_invalid_title:"⚠️ عنوان نامعتبر",editor_pick_messages_collecting:"📥 راهنمای دریافت فایل",editor_pick_messages_idle_prompt:"💡 پیام حالت عادی",
-          editor_pick_menus_newpack:"🧩 ساخت پک",editor_pick_menus_getpack:"📥 دانلود پک",editor_pick_menus_mergepack:"🔗 ادغام پک",editor_pick_menus_getsticker:"🎞 دریافت TGS",editor_pick_menus_analyzetgs:"🔎 تحلیل TGS",editor_pick_menus_convertpack:"🎭 تبدیل به استیکر",editor_pick_menus_mypacks:"🗂 پک‌های من",editor_pick_menus_stats:"📊 آمار",editor_pick_menus_status:"📈 وضعیت",editor_pick_menus_done:"✅ پایان ساخت",editor_pick_menus_cancel:"❌ لغو",editor_pick_menus_help:"❔ راهنما",editor_pick_post_post:"📝 متن پست",
+          editor_pick_menus_newpack:"🧩 ساخت پک",editor_pick_menus_getpack:"📥 دانلود پک",editor_pick_menus_png2svg:"🖼 PNG به SVG",editor_pick_menus_mergepack:"🔗 ادغام پک",editor_pick_menus_getsticker:"🎞 دریافت TGS",editor_pick_menus_analyzetgs:"🔎 تحلیل TGS",editor_pick_menus_convertpack:"🎭 تبدیل به استیکر",editor_pick_menus_mypacks:"🗂 پک‌های من",editor_pick_menus_stats:"📊 آمار",editor_pick_menus_status:"📈 وضعیت",editor_pick_menus_done:"✅ پایان ساخت",editor_pick_menus_cancel:"❌ لغو",editor_pick_menus_help:"❔ راهنما",editor_pick_post_post:"📝 متن پست",
           editor_edit_text:"✏️ ویرایش متن",editor_choose_pack_emoji:"🎨 انتخاب ایموجی از پک",editor_button_color:"🌈 رنگ دکمه",editor_back:"↩️ بازگشت",editor_inline_back:"↩️ بازگشت از ویرایشگر Inline",
           admin_add:"➕ افزودن مدیر",admin_remove:"➖ حذف مدیر",admin_home:"↩️ منوی اصلی",post_color_none:"بدون رنگ",post_color_primary:"آبی",post_color_success:"سبز",post_color_danger:"قرمز",post_add_button:"➕ افزودن دکمه دیگر",post_done:"✅ پایان و ذخیره",
           inline_color_none:"بدون رنگ",inline_color_primary:"آبی",inline_color_success:"سبز",inline_color_danger:"قرمز",menu_color_none:"بدون رنگ",menu_color_primary:"آبی",menu_color_success:"سبز",menu_color_danger:"قرمز",
@@ -665,6 +691,7 @@ export class UserSession extends DurableObject<Env> {
         texts: ["فهرست متن ها", "فهرست متن‌ها", "ویرایش متن‌ها"],
         studio: ["باز کردن مینی اپ", "مینی اپ", "استودیو ایموجی"],
         tosticker: ["تبدیل ایموجی به استیکر", "تبدیل یک ایموجی", "ایموجی به استیکر"],
+        png2svg: ["تبدیل png به svg", "پی ان جی به اس وی جی", "بردارسازی تصویر"],
       };
       try {
         const menuAccess = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
@@ -1522,6 +1549,12 @@ export class UserSession extends DurableObject<Env> {
       return;
     }
 
+    if (command === "/png2svg") {
+      await this.storage.put("awaitingPngToSvg",true);
+      await this.sendInlineMessage(userId,"🖼 تبدیل واقعی PNG به SVG\nیک PNG ثابت با ابعاد حداکثر ۵۱۲×۵۱۲ و حجم حداکثر ۵ مگابایت بفرست. تصویر به مسیرهای برداری تبدیل می‌شود؛ PNG داخل SVG جاسازی نمی‌شود. نتیجه بسته به جزئیات تصویر ممکن است کم‌حجم‌تر یا پرحجم‌تر شود.",[[{key:"png_svg_cancel",text:"❌ لغو",callback_data:"userflow:cancel"}]]);
+      return;
+    }
+
     if (command === "/start") {
       await this.storage.delete("pendingInput");
       await this.sendHomeMenu(userId);
@@ -2189,8 +2222,8 @@ export class UserSession extends DurableObject<Env> {
       const set = await telegram<TelegramStickerSet>(this.env.BOT_TOKEN, "getStickerSet", { name: "NewsEmoji" });
       const items = (set.stickers ?? []).filter(item => item.type === "custom_emoji" && item.custom_emoji_id);
       if (items.length) {
-        const keys = ["newpack","getpack","mergepack","getsticker","convertpack","analyzetgs","mypacks","stats","status","done","cancel","help"];
-        const fallbacks = ["🧩","📥","🔗","🎞","🎭","🔎","🗂","📊","📈","✅","❌","❔"];
+        const keys = ["newpack","getpack","mergepack","getsticker","convertpack","analyzetgs","mypacks","stats","status","done","cancel","help","png2svg"];
+        const fallbacks = ["🧩","📥","🔗","🎞","🎭","🔎","🗂","📊","📈","✅","❌","❔","🖼"];
         const patch: Record<string, string> = {};
         for (let i = 0; i < keys.length; i++) {
           const glyph = fallbacks[i];
@@ -2253,7 +2286,8 @@ export class UserSession extends DurableObject<Env> {
     const buttons: MenuButton[][] = [
       [menuButton("🧩 ساخت پک ایموجی", "newpack", "success"), menuButton("📥 دانلود پک", "getpack", "primary")],
       [menuButton("🔗 ادغام پک منبع", "mergepack", "primary"), menuButton("🎞 دریافت فایل TGS", "getsticker", "primary")],
-      [menuButton("🎭 تبدیل پک به استیکر", "convertpack", "primary"), menuButton("🔎 تحلیل فایل TGS", "analyzetgs", "primary")],
+      [menuButton("🎭 تبدیل پک به استیکر", "convertpack", "primary"), menuButton("🔎 تحلیل فایل TGS", "analyzetgs", "primary"),
+       [menuButton("🖼 تبدیل PNG به SVG", "png2svg", "primary")]],
       [menuButton("🗂 پک‌های من", "mypacks", "primary"), menuButton("📊 آمار من", "stats", "primary")],
       [menuButton("📈 وضعیت عملیات", "status", "primary"), menuButton("✅ پایان ساخت پک", "done", "success")],
       [menuButton("❌ لغو عملیات", "cancel", "danger"), menuButton("❔ راهنما", "help", "primary")],
