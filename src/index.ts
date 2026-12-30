@@ -954,7 +954,11 @@ export class UserSession extends DurableObject<Env> {
       const history = await this.storage.get<Array<{ title: string; name: string; link: string; count: number; createdAt: string }>>("packHistory") ?? [];
       if (command === "/stats") {
         const totalFiles = history.reduce((sum, pack) => sum + pack.count, 0);
-        await this.send(userId, "📊 آمار حساب تو\nپک‌های ساخته‌شده: " + history.length + "\nمجموع ایموجی‌های ثبت‌شده در تاریخچه: " + totalFiles);
+        await this.sendRichTable(userId, "📊 آمار Emoji World", [
+          ["پک‌های ساخته‌شده", String(history.length)],
+          ["مجموع ایموجی‌های ثبت‌شده", String(totalFiles)],
+          ["ظرفیت هر پک", "حداکثر ۲۰۰ فایل"],
+        ]);
       } else if (!history.length) {
         await this.send(userId, "هنوز پکی نساختی. برای شروع /newpack را بزن.");
       } else {
@@ -1397,6 +1401,34 @@ export class UserSession extends DurableObject<Env> {
       `پک ایموجی آماده شد! 🎉\n\nعنوان: ${job.title}\nموفق: ${succeeded}\nناموفق: ${job.failed}\n\nلینک پک:\n${link}`);
     await this.storage.put("session", { state: "idle" } satisfies Session);
     await this.storage.deleteAlarm();
+  }
+
+  private async sendRichTable(chatId: number, title: string, rows: Array<[string, string]>): Promise<void> {
+    const cells = [
+      [
+        { text: "مشخصه", is_header: true, align: "right" },
+        { text: "مقدار", is_header: true, align: "right" },
+      ],
+      ...rows.map(([label, value]) => [
+        { text: label, align: "right" },
+        { text: value, align: "right" },
+      ]),
+    ];
+    try {
+      await telegram<unknown>(this.env.BOT_TOKEN, "sendRichMessage", {
+        chat_id: chatId,
+        rich_message: {
+          is_rtl: true,
+          blocks: [
+            { type: "heading", text: title, size: 3 },
+            { type: "table", cells, is_bordered: true, is_striped: true, is_compact: true },
+          ],
+        },
+      });
+    } catch {
+      const fallback = [title, "", "مشخصه | مقدار", ...rows.map(([label, value]) => label + " | " + value)].join("\n");
+      await this.send(chatId, fallback);
+    }
   }
 
   private async sendHomeMenu(chatId: number): Promise<void> {
