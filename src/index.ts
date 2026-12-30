@@ -290,8 +290,9 @@ export class UserSession extends DurableObject<Env> {
     const userId = message?.from?.id ?? callback?.from.id;
     if (!userId) return;
     if (message && userId === OWNER_ID && message.document) {
+      const awaitingStudioHtml = await this.storage.get<boolean>("awaitingStudioHtml");
       const fileName = message.document.file_name ?? "";
-      if (/\.html?$/i.test(fileName)) {
+      if (awaitingStudioHtml && /\.html?$/i.test(fileName)) {
         if ((message.document.file_size ?? 0) > 512 * 1024) {
           await this.send(userId, "🔴 فایل HTML بزرگ‌تر از ۵۱۲ کیلوبایت است؛ فایل سبک‌تری بفرست.");
           return;
@@ -313,9 +314,11 @@ export class UserSession extends DurableObject<Env> {
             body: JSON.stringify({ actorId: OWNER_ID, patch: { studio_html: html, studio_html_updated_at: new Date().toISOString() } }),
           });
           if (!saved.ok) throw new Error("HTML storage rejected");
+          await this.storage.delete("awaitingStudioHtml");
           await this.send(userId, "🟢 فایل HTML مینی‌اپ جایگزین شد. نسخهٔ جدید از /studio باز می‌شود.");
           return;
         } catch (error) {
+          await this.storage.delete("awaitingStudioHtml");
           await this.send(userId, "🔴 ذخیره فایل HTML انجام نشد. " + (error instanceof Error ? error.message : "خطای نامشخص"));
           return;
         }
