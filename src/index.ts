@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env, Session, TelegramStickerSet, TelegramUpdate } from "./types.ts";
 import { TelegramApiError, decorateTelegramFormData, telegram } from "./telegram.ts";
-import { analyzeTgsPayload, cleanCommand, isTgs, isValidUpdate, normalizeMenuLabel, parseStickerSelection, parseStickerSetName, safeTitle, stripLeadingEmojiFallback, isHtmlDocument, isAnimatedTgsSticker } from "./validation.ts";
+import { analyzeTgsPayload, cleanCommand, isTgs, isValidUpdate, normalizeMenuLabel, parseStickerSelection, parseStickerSetName, safeTitle, stripLeadingEmojiFallback, stripMatchingEmojiFallback, isHtmlDocument, isAnimatedTgsSticker } from "./validation.ts";
 import { AccessControl, OWNER_ID } from "./access.ts";
 import { createTgsZip } from "./zip.ts";
 import { verifyWebAppUser } from "./webapp-auth.ts";
