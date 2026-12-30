@@ -899,6 +899,7 @@ export class UserSession extends DurableObject<Env> {
       });
       const keyboard = [
         [menuButton("/newpack", "newpack", "success"), menuButton("/status", "status", "primary")],
+        ...(this.env.STUDIO_URL ? [[{ text: "🎨 Emoji World Studio", web_app: { url: this.env.STUDIO_URL } }]] : []),
         [menuButton("/cancel", "cancel", "danger")],
         ...(userId === OWNER_ID ? [[menuButton("/admin", "admin", "primary")]] : []),
       ];
