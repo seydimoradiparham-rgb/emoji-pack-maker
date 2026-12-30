@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanCommand, isTgs, safeTitle } from "../src/validation.ts";
+import { cleanCommand, isTgs, parseStickerSetName, safeTitle } from "../src/validation.ts";
 import type { TelegramMessage } from "../src/types.ts";
 
 const base: TelegramMessage = {
@@ -83,4 +83,15 @@ test("isValidUpdate rejects malformed update envelopes", async () => {
   assert.equal(isValidUpdate({ update_id: -1 }), false);
   assert.equal(isValidUpdate({ update_id: 1.5 }), false);
   assert.equal(isValidUpdate({ update_id: "12" }), false);
+});
+
+test("parseStickerSetName accepts Telegram emoji and sticker links", () => {
+  assert.equal(parseStickerSetName("https://t.me/addemoji/MyPack_123"), "MyPack_123");
+  assert.equal(parseStickerSetName("t.me/addstickers/StickerPack?start=abc"), "StickerPack");
+  assert.equal(parseStickerSetName("MyPack_123"), "MyPack_123");
+});
+test("parseStickerSetName rejects unsafe or malformed names", () => {
+  assert.equal(parseStickerSetName("https://evil.example/addemoji/Pack"), null);
+  assert.equal(parseStickerSetName("bad name"), null);
+  assert.equal(parseStickerSetName(""), null);
 });
