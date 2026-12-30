@@ -22,8 +22,10 @@ export type TelegramSticker = {
   is_video?: boolean;
   file_size?: number;
   emoji?: string;
+  type?: "regular" | "mask" | "custom_emoji";
+  custom_emoji_id?: string;
 };
-export type TelegramStickerSet = { name: string; title: string; stickers: TelegramSticker[] };
+export type TelegramStickerSet = { name: string; title: string; sticker_type?: "regular" | "mask" | "custom_emoji"; stickers: TelegramSticker[] };
 export type TelegramMessage = {
   message_id: number;
   from?: TelegramUser;
@@ -62,6 +64,8 @@ export type Session =
       created: boolean;
       failed: number;
       lastError?: string;
+      stickerType?: "custom_emoji" | "regular";
+      linkType?: "addemoji" | "addstickers";
     };
 export type TelegramResult<T> =
   | { ok: true; result: T }
