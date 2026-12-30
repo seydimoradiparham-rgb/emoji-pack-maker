@@ -186,20 +186,32 @@ export function stripMatchingEmojiFallback(value: string, expectedEmoji: string)
 /** Remove the leading Unicode emoji fallback when a premium icon is rendered separately. */
 export function stripLeadingEmojiFallback(value: string): string {
   const isEmoji = (point: number | undefined): point is number =>
-    point !== undefined && ((point >= 0x1f000 && point <= 0x1faff) ||
-      (point >= 0x2600 && point <= 0x27ff) ||
-      (point >= 0x1f1e6 && point <= 0x1f1ff));
-  let offset = 0;
-  let point = value.codePointAt(offset);
-  if (!isEmoji(point)) return value;
-  offset += point > 0xffff ? 2 : 1;
-  if (value.codePointAt(offset) === 0xfe0f) offset += 1;
-  while (value.codePointAt(offset) === 0x200d) {
+    point !== undefined && ((point >= 0x1f000 && point <= 0x1faff) || (point >= 0x2600 && point <= 0x27ff));
+  const readPoint = (offset: number) => {
+    const point = value.codePointAt(offset);
+    return point === undefined ? { point, size: 0 } : { point, size: point > 0xffff ? 2 : 1 };
+  };
+  let first = readPoint(0);
+  if (!isEmoji(first.point)) return value;
+  let offset = first.size;
+  const consumeModifiers = () => {
+    let next = readPoint(offset);
+    while ([0xfe0e, 0xfe0f, 0x1f3fb, 0x1f3fc, 0x1f3fd, 0x1f3fe, 0x1f3ff, 0x20e3].includes(next.point ?? -1)) {
+      offset += next.size;
+      next = readPoint(offset);
+    }
+  };
+  consumeModifiers();
+  if (first.point >= 0x1f1e6 && first.point <= 0x1f1ff) {
+    const next = readPoint(offset);
+    if (next.point !== undefined && next.point >= 0x1f1e6 && next.point <= 0x1f1ff) { offset += next.size; consumeModifiers(); }
+  }
+  while (readPoint(offset).point === 0x200d) {
     offset += 1;
-    point = value.codePointAt(offset);
-    if (!isEmoji(point)) break;
-    offset += point > 0xffff ? 2 : 1;
-    if (value.codePointAt(offset) === 0xfe0f) offset += 1;
+    const joined = readPoint(offset);
+    if (!isEmoji(joined.point)) break;
+    offset += joined.size;
+    consumeModifiers();
   }
   while (offset < value.length && /\s/.test(value[offset])) offset += 1;
   return value.slice(offset);
