@@ -881,8 +881,9 @@ export class UserSession extends DurableObject<Env> {
     if (command === "/post") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
       await this.storage.delete("editorState");
-      await this.storage.put("postFlow",{step:"text",text:"",entities:[],buttons:[]});
-      await this.send(userId,"مرحله ۱ از ۴ — متن پست را بفرست. می‌توانی ایموجی‌های پریمیوم را مستقیم داخل متن قرار بدهی؛ در پست کانال، تلگرام فقط نسخه معمولی ایموجی را از طریق Bot API پشتیبانی می‌کند.");
+      await this.storage.put("channelDraft", { text: ".", entities: [], buttons: [] });
+      await this.storage.delete("postFlow");
+      await this.send(userId, "📝 پیش‌نویس پست با متن ثابت «.» ساخته شد. حالا دکمه‌ها و تنظیمات دلخواهت را اضافه/ویرایش کن. متن پست از طرف بات تغییر نمی‌کند؛ در زمان‌بندی واقعی، خودت آن را داخل تلگرام ویرایش می‌کنی.\n\n🔎 برای بررسی: /preview");
       return;
     }
 
@@ -984,44 +985,13 @@ export class UserSession extends DurableObject<Env> {
     if (command === "/publish") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
       const draft = await this.storage.get<{ text: string; entities?: Array<{ type: string; offset: number; length: number; custom_emoji_id?: string }>; buttons: Array<{ text: string; url: string; icon_custom_emoji_id?: string; style?: string; fallbackEmoji?: string }> }>("channelDraft");
-      const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
-      const response = await access.fetch("https://access.internal/config");
-      const { config } = await response.json() as { config: Record<string, unknown> };
-      const channel = config.channel;
-      if (!draft || typeof channel !== "string") {
-        await this.send(userId, "اول کانال را با /choosechannel انتخاب کن و سپس با /post پیش‌نویس بساز.");
+      if (!draft) {
+        await this.send(userId, "اول /post را بزن تا پیش‌نویس با متن «.» ساخته شود.");
         return;
       }
-      // Try to preserve custom emoji entities in channel text. If Telegram rejects
-      // a stale or unsupported custom emoji ID, retry once with plain text.
-      const fallbackKeyboard = draft.buttons.length ? {
-        inline_keyboard: draft.buttons.map((button) => [{
-          text: (button.fallbackEmoji ?? "") + button.text,
-          url: button.url,
-          ...(button.style ? { style: button.style } : {}),
-        }]),
-      } : undefined;
-      try {
-        const validEntities = (draft.entities ?? []).filter((entity) => entity.type === "custom_emoji" && Number.isInteger(entity.offset) && Number.isInteger(entity.length) && entity.offset >= 0 && entity.length > 0 && entity.offset + entity.length <= draft.text.length && !!entity.custom_emoji_id);
-        let usedCustomEmoji = false;
-        try {
-          await telegram(this.env.BOT_TOKEN, "sendMessage", {
-            chat_id: channel, text: draft.text, disable_web_page_preview: false,
-            ...(validEntities.length ? { entities: validEntities } : {}),
-            ...(fallbackKeyboard ? { reply_markup: fallbackKeyboard } : {}),
-          });
-          usedCustomEmoji = validEntities.length > 0;
-        } catch {
-          await telegram(this.env.BOT_TOKEN, "sendMessage", {
-            chat_id: channel, text: draft.text, disable_web_page_preview: false,
-            ...(fallbackKeyboard ? { reply_markup: fallbackKeyboard } : {}),
-          });
-        }
-        await this.storage.delete("channelDraft");
-        await this.send(userId, usedCustomEmoji ? "🟢 پست منتشر شد؛ ایموجی‌های سفارشی متن نیز ارسال شدند." : "🟢 پست منتشر شد.");
-      } catch (error) {
-        await this.send(userId, "🔴 انتشار ناموفق بود. بات باید در کانال مدیر و مجوز ارسال پست داشته باشد. خطا: " + (error instanceof Error ? error.message : "unknown"));
-      }
+      // Bot API has no method to create native scheduled channel messages.
+      // Never send immediately or emulate the Scheduled Messages UI with a Worker timer.
+      await this.send(userId, "⛔ هنوز زمان‌بندی واقعی انجام نشد. ساخت پیام در Scheduled Messages کانال با زمان +۲۴ ساعت از طریق Bot API پشتیبانی نمی‌شود. برای اینکه پست اشتباهی فوراً منتشر نشود، بات آن را ارسال نکرده و پیش‌نویس را نگه داشته است.\n\nمتن پیش‌نویس همچنان فقط «.» است؛ دکمه‌ها و تنظیماتت حفظ شده‌اند.");
       return;
     }
 
