@@ -218,25 +218,6 @@ document.getElementById('f').addEventListener('submit',async e=>{e.preventDefaul
       return new Response("Invalid JSON", { status: 400 });
     }
 
-    if (message && userId === OWNER_ID) {
-      const pendingKey = await this.storage.get<string>("pendingThemeEmojiKey");
-      if (pendingKey) {
-        const entity = message.entities?.find(item => item.type === "custom_emoji" && item.custom_emoji_id);
-        if (!entity || !message.text) { await this.send(userId, "یک ایموجی سفارشی از پک NewsEmoji بفرست؛ عملیات تنظیم آیکون لغو نشد."); return; }
-        const glyph = Array.from(message.text).find((_, index) => {
-          const start = Array.from(message.text!.slice(0, index)).join("").length;
-          return entity.offset >= start && entity.offset < start + message.text!.slice(start).length;
-        }) ?? "✨";
-        const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
-        const configResponse = await access.fetch("https://access.internal/config");
-        const configBody = await configResponse.json() as { config: Record<string, unknown> };
-        await access.fetch("https://access.internal/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorId: OWNER_ID, patch: { ["emoji_menu_" + pendingKey]: entity.custom_emoji_id, ["emoji_menu_fallback_" + pendingKey]: glyph } }) });
-        await this.storage.delete("pendingThemeEmojiKey");
-        await this.send(userId, "آیکون سفارشی برای دکمه " + pendingKey + " ذخیره شد.");
-        return;
-      }
-    }
-
     const userId = message?.from?.id ?? update.callback_query?.from.id;
     if (!userId) return Response.json({ ok: true, ignored: true });
     const incomingChatType = message?.chat.type ?? update.callback_query?.message?.chat.type;
@@ -310,6 +291,13 @@ export class UserSession extends DurableObject<Env> {
         await this.storage.deleteAlarm();
         return;
       }
+      if (session.state === "extracting" && session.outputMode === "zip") {
+        const owner = await this.storage.get<number>("ownerId");
+        if (owner) await this.send(owner, "🔴 ساخت ZIP کامل نشد و فایل ناقص ارسال نشد. برای تلاش دوباره، دانلود پک را از نو اجرا کن. " + (error instanceof Error ? error.message : "خطای نامشخص"));
+        await this.storage.put("session", { state: "idle" } satisfies Session);
+        await this.storage.deleteAlarm();
+        return;
+      }
       if (session.state === "extracting") {
         session.failed += 1;
         session.nextIndex += 1;
@@ -348,6 +336,19 @@ export class UserSession extends DurableObject<Env> {
     const callback = update.callback_query;
     const userId = message?.from?.id ?? callback?.from.id;
     if (!userId) return;
+    if (message && userId === OWNER_ID) {
+      const pendingKey = await this.storage.get<string>("pendingThemeEmojiKey");
+      if (pendingKey) {
+        const entity = message.entities?.find(item => item.type === "custom_emoji" && item.custom_emoji_id);
+        if (!entity || !message.text) { await this.send(userId, "یک ایموجی سفارشی از پک NewsEmoji بفرست؛ عملیات تنظیم آیکون لغو نشد."); return; }
+        const glyph = message.text.slice(entity.offset, entity.offset + entity.length) || "✨";
+        const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+        await access.fetch("https://access.internal/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorId: OWNER_ID, patch: { ["emoji_menu_" + pendingKey]: entity.custom_emoji_id, ["emoji_menu_fallback_" + pendingKey]: glyph } }) });
+        await this.storage.delete("pendingThemeEmojiKey");
+        await this.send(userId, "آیکون سفارشی برای دکمه " + pendingKey + " ذخیره شد.");
+        return;
+      }
+    }
     if (callback) {
       if (userId !== OWNER_ID || !(callback.data?.startsWith("editor:") || callback.data?.startsWith("postflow:"))) { await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id, text: "این گزینه در دسترس نیست." }); return; }
       if (callback.data.startsWith("postflow:")) {
@@ -1362,8 +1363,8 @@ export class UserSession extends DurableObject<Env> {
     const current = await this.storage.get<Session>("session");
     if (current?.state === "awaiting_extract_selection") {
       const rawSelection = text.trim();
-      const zipMode = /^zip(?:\\s+|$)/i.test(rawSelection);
-      const selectionText = zipMode ? rawSelection.replace(/^zip\\s*/i, "") || "همه" : rawSelection;
+      const zipMode = /^zip(?:\s+|$)/i.test(rawSelection);
+      const selectionText = zipMode ? rawSelection.replace(/^zip\s*/i, "") || "همه" : rawSelection;
       const selected = parseStickerSelection(selectionText, current.stickers.length);
       if (!selected) { await this.send(userId, "انتخاب معتبر نیست. «همه» برای ارسال جداگانه، «ZIP» برای آرشیو کامل، یا «ZIP 1,4» برای آرشیو انتخابی بفرست."); return; }
       const stickers = selected.map((itemIndex) => current.stickers[itemIndex]);
