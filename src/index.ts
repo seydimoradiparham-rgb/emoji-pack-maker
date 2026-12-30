@@ -627,7 +627,7 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/promote" || command === "/demote") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک می‌تواند مدیر اضافه یا حذف کند."); return; }
-      const targetId = Number(text.split(/\\s+/)[1]);
+      const targetId = Number(text.split(/\s+/)[1]);
       if (!Number.isSafeInteger(targetId) || targetId <= 0) { await this.send(userId, "فرمت: /promote 123456789 یا /demote 123456789"); return; }
       const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
       const response = await access.fetch("https://access.internal/" + command.slice(1), {
@@ -648,7 +648,7 @@ export class UserSession extends DurableObject<Env> {
       const response = await access.fetch("https://access.internal/admins");
       const result = await response.json() as { admins: number[] };
       await this.send(userId, result.admins.length
-        ? "🛡 مدیران Emoji World\\n\\n" + result.admins.map((id) => "• " + id).join("\\n")
+        ? "🛡 مدیران Emoji World\n\n" + result.admins.map((id) => "• " + id).join("\n")
         : "هنوز مدیری اضافه نشده است.");
       return;
     }
