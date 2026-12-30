@@ -2174,7 +2174,7 @@ export class UserSession extends DurableObject<Env> {
         const savedFallback = config["inline_emoji_fallback_" + key];
         const fallbackIcon = typeof savedFallback === "string" && savedFallback ? savedFallback : (automaticThemeIcon?.emoji ?? "");
         const label = iconId && fallbackIcon && rawLabel.startsWith(fallbackIcon)
-          ? rawLabel.slice(fallbackIcon.length).replace(/^\\s+/, "")
+          ? rawLabel.slice(fallbackIcon.length).replace(/^\s+/, "")
           : rawLabel;
         const configuredStyle = config["inline_style_" + key];
         const candidateStyle = typeof configuredStyle === "string" ? configuredStyle : suppliedStyle;
