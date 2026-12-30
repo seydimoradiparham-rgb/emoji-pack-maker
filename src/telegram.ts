@@ -81,8 +81,9 @@ function decorateMessagePayload(payload: Record<string, unknown>, items: ThemeEm
       updated[field] = rows.map((row) => Array.isArray(row) ? row.map((button) => {
         if (!button || typeof button !== "object") return button;
         const value = button as Record<string, unknown>;
-        if (typeof value.text !== "string" || value.icon_custom_emoji_id) return button;
-        const match = items.find((item) => value.text!.startsWith(item.emoji));
+        const label = value.text;
+        if (typeof label !== "string" || value.icon_custom_emoji_id) return button;
+        const match = items.find((item) => label.startsWith(item.emoji));
         return match ? { ...value, icon_custom_emoji_id: match.id } : button;
       }) : row);
     }
