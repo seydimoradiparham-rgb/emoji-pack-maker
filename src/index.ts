@@ -40,6 +40,24 @@ export default {
       return Response.json({ ok: true, service: "emoji-world" });
     }
 
+    if (request.method === "GET" && url.pathname === "/studio") {
+      const access = env.ACCESS.get(env.ACCESS.idFromName("global"));
+      const response = await access.fetch("https://access.internal/config");
+      const data = await response.json() as { config?: Record<string, unknown> };
+      const html = data.config?.studio_html;
+      if (typeof html !== "string" || !html.trim()) {
+        return new Response("Emoji World Studio HTML has not been uploaded yet. Send /setstudiohtml to the bot.", {
+          status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+        });
+      }
+      return new Response(html, { headers: {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-store, max-age=0",
+        "x-content-type-options": "nosniff",
+        "referrer-policy": "no-referrer",
+      }});
+    }
+
     // Mini App authentication: Telegram initData is verified server-side.
     // The HTML shell is not treated as a security boundary; every admin API
     // must independently validate this signed payload.
@@ -117,6 +135,8 @@ document.getElementById('f').addEventListener('submit',async e=>{e.preventDefaul
           secret_token: env.WEBHOOK_SECRET,
           allowed_updates: ["message", "edited_message", "callback_query"],
         });
+        const access = env.ACCESS.get(env.ACCESS.idFromName("global"));
+        await access.fetch("https://access.internal/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorId: OWNER_ID, patch: { worker_origin: url.origin } }) });
         return Response.json({ ok: true });
       } catch {
         return Response.json({ ok: false, error: "Telegram webhook setup failed. Check the bot token and try again." }, { status: 502 });
@@ -355,7 +375,38 @@ export class UserSession extends DurableObject<Env> {
       await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id }); return;
     }
     if (!message?.from || message.chat.type !== "private") return;
-    
+
+    if (message.document && userId === OWNER_ID && await this.storage.get<boolean>("awaitingStudioHtml")) {
+      await this.storage.delete("awaitingStudioHtml");
+      const name = (message.document.file_name ?? "").toLowerCase();
+      if (!name.endsWith(".html") && !name.endsWith(".htm")) {
+        await this.send(userId, "🔴 فقط فایل با پسوند .html یا .htm قابل قبول است. دوباره /setstudiohtml را بزن.");
+        return;
+      }
+      if ((message.document.file_size ?? 0) > 512 * 1024) {
+        await this.send(userId, "🔴 حجم فایل HTML نباید بیشتر از ۵۱۲ کیلوبایت باشد.");
+        return;
+      }
+      try {
+        const file = await telegram<{ file_path?: string }>(this.env.BOT_TOKEN, "getFile", { file_id: message.document.file_id });
+        if (!file.file_path) throw new Error("Telegram file path missing");
+        const response = await fetch("https://api.telegram.org/file/bot" + this.env.BOT_TOKEN + "/" + file.file_path);
+        if (!response.ok) throw new Error("HTML download failed");
+        const html = await response.text();
+        if (!html.trim() || html.length > 512 * 1024 || !/<html[\\s>]/i.test(html)) {
+          await this.send(userId, "🔴 فایل HTML معتبر نیست یا از محدودیت حجم بیشتر است.");
+          return;
+        }
+        const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+        const saved = await access.fetch("https://access.internal/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorId: userId, patch: { studio_html: html, studio_html_updated_at: new Date().toISOString() } }) });
+        if (!saved.ok) throw new Error("Storage rejected HTML");
+        await this.send(userId, "🟢 فایل HTML مینی‌اپ جایگزین شد. نسخه جدید از مسیر /studio بارگذاری می‌شود.");
+      } catch (error) {
+        await this.send(userId, "🔴 ذخیره فایل HTML ناموفق بود: " + (error instanceof Error ? error.message : "خطای نامشخص"));
+      }
+      return;
+    }
+
     if (message.chat_shared) {
       const shared = message.chat_shared;
       if (userId !== OWNER_ID) {
@@ -857,6 +908,7 @@ export class UserSession extends DurableObject<Env> {
         "",
         "🧩 ویرایشگر حرفه‌ای",
         "/editor — بازکردن پنل تعاملی و انتخاب بخش موردنظر:",
+        "/setstudiohtml — جایگزینی فایل HTML مینی‌اپ مدیران",
         "• پیام‌های بات: متن و ایموجی‌های سفارشی",
         "• دکمه‌های منوی اصلی: عنوان، ایموجی و رنگ",
         "• پیش‌نویس کانال: ویرایش متن و دکمه‌ها",
@@ -878,10 +930,22 @@ export class UserSession extends DurableObject<Env> {
     }
 
 
+    if (command === "/setstudiohtml") {
+      if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
+      await this.storage.put("awaitingStudioHtml", true);
+      await this.send(userId, "فایل HTML مینی‌اپ را به‌صورت Document بفرست. فقط فایل HTML تا ۵۱۲ کیلوبایت پذیرفته می‌شود. فایل جدید جایگزین نسخه فعلی خواهد شد.");
+      return;
+    }
+
     if (command === "/studio") {
-      const studioUrl = this.env.STUDIO_URL;
+      if (userId !== OWNER_ID) { await this.send(userId, "⛔ مینی‌اپ فقط برای مالک بات فعال است."); return; }
+      const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+      const configResponse = await access.fetch("https://access.internal/config");
+      const configData = await configResponse.json() as { config?: Record<string, unknown> };
+      const configuredOrigin = typeof configData.config?.worker_origin === "string" ? configData.config.worker_origin : "";
+      const studioUrl = this.env.STUDIO_URL || (configuredOrigin ? configuredOrigin + "/studio" : "");
       if (!studioUrl) {
-        await this.send(userId, "🧩 اتصال Studio هنوز روی سرور تنظیم نشده است. وقتی آدرس HTTPS نسخه مینی‌اپ روی Worker تنظیم شود، از همین‌جا باز می‌شود.");
+        await this.send(userId, "🔴 ابتدا وبهوک را از مسیر /setup متصل کن تا آدرس Worker ثبت شود.");
         return;
       }
       try {
