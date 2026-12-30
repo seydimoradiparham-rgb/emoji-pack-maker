@@ -82,9 +82,19 @@ function decorateMessagePayload(payload: Record<string, unknown>, items: ThemeEm
         if (!button || typeof button !== "object") return button;
         const value = button as Record<string, unknown>;
         const label = value.text;
-        if (typeof label !== "string" || value.icon_custom_emoji_id) return button;
+        if (typeof label !== "string") return button;
+        // A button icon is rendered separately by Telegram. Remove the same
+        // leading Unicode glyph from its text to avoid showing it twice.
         const match = items.find((item) => label.startsWith(item.emoji));
-        return match ? { ...value, icon_custom_emoji_id: match.id } : button;
+        const updatedButton: Record<string, unknown> = { ...value };
+        if (field === "inline_keyboard" && !updatedButton.style) {
+          updatedButton.style = "primary";
+        }
+        if (match) {
+          if (!updatedButton.icon_custom_emoji_id) updatedButton.icon_custom_emoji_id = match.id;
+          updatedButton.text = label.slice(match.emoji.length).replace(/^\\s+/, "");
+        }
+        return updatedButton;
       }) : row);
     }
     next.reply_markup = updated;
