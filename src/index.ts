@@ -1514,23 +1514,23 @@ export class UserSession extends DurableObject<Env> {
           Number.isInteger((entity as any).length) &&
           typeof (entity as any).custom_emoji_id === "string")
       : [];
-    const menuButton = (fallback: string, key: string, defaultStyle: string) => {
+    type MenuButton = { text: string; fallbackText: string; style: string; icon_custom_emoji_id?: string };
+    const menuButton = (fallback: string, key: string, defaultStyle: string): MenuButton => {
       const iconId = typeof config["emoji_menu_" + key] === "string" && config["emoji_menu_" + key]
         ? String(config["emoji_menu_" + key]) : "";
       const configuredText = typeof config["menu_text_" + key] === "string" && config["menu_text_" + key]
         ? String(config["menu_text_" + key]) : fallback;
-      // A custom emoji icon is rendered separately by Telegram. Remove a leading
-      // Unicode fallback emoji so the same icon is not displayed twice.
-      const label = iconId
-        ? stripLeadingEmojiFallback(configuredText)
-        : configuredText;
+      const fallbackIcon = typeof config["emoji_menu_fallback_" + key] === "string"
+        ? String(config["emoji_menu_fallback_" + key]) : "";
+      const fallbackText = iconId && fallbackIcon ? fallbackIcon + " " + configuredText : configuredText;
       return {
-        text: label,
+        text: iconId ? stripLeadingEmojiFallback(configuredText) : configuredText,
+        fallbackText,
         style: typeof config["menu_style_" + key] === "string" ? String(config["menu_style_" + key]) : defaultStyle,
         ...(iconId ? { icon_custom_emoji_id: iconId } : {}),
       };
     };
-    const keyboard = [
+    const buttons: MenuButton[][] = [
       [menuButton("🧩 ساخت پک ایموجی", "newpack", "success"), menuButton("📥 دانلود پک", "getpack", "primary")],
       [menuButton("🔗 ادغام پک منبع", "mergepack", "primary"), menuButton("🎞 دریافت فایل TGS", "getsticker", "primary")],
       [menuButton("🔎 تحلیل فایل TGS", "analyzetgs", "primary"), menuButton("🗂 پک‌های من", "mypacks", "primary")],
@@ -1538,12 +1538,23 @@ export class UserSession extends DurableObject<Env> {
       [menuButton("✅ پایان ساخت پک", "done", "success"), menuButton("❌ لغو عملیات", "cancel", "danger")],
       [menuButton("❔ راهنما", "help", "primary")],
     ];
-    await telegram(this.env.BOT_TOKEN, "sendMessage", {
-      chat_id: chatId,
-      text: welcome,
-      ...(customEntities.length ? { entities: customEntities } : {}),
-      reply_markup: { keyboard, resize_keyboard: true, is_persistent: true },
-    });
+    const keyboard = buttons.map(row => row.map(({ text, style, icon_custom_emoji_id }) => ({
+      text, style, ...(icon_custom_emoji_id ? { icon_custom_emoji_id } : {}),
+    })));
+    const fallbackKeyboard = buttons.map(row => row.map(({ fallbackText, style }) => ({ text: fallbackText, style })));
+    try {
+      await telegram(this.env.BOT_TOKEN, "sendMessage", {
+        chat_id: chatId, text: welcome,
+        ...(customEntities.length ? { entities: customEntities } : {}),
+        reply_markup: { keyboard, resize_keyboard: true, is_persistent: true },
+      });
+    } catch (error) {
+      console.error("Emoji World premium menu send failed; retrying plain menu", error);
+      await telegram(this.env.BOT_TOKEN, "sendMessage", {
+        chat_id: chatId, text: welcome,
+        reply_markup: { keyboard: fallbackKeyboard, resize_keyboard: true, is_persistent: true },
+      });
+    }
   }
 
   private async sendConfigured(chatId: number, key: string, fallback: string): Promise<void> {
