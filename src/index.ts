@@ -338,7 +338,44 @@ export class UserSession extends DurableObject<Env> {
       }
     }
     if (callback) {
-      if (userId !== OWNER_ID || !(callback.data?.startsWith("editor:") || callback.data?.startsWith("postflow:") || callback.data?.startsWith("adminflow:"))) { await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id, text: "این گزینه در دسترس نیست." }); return; }
+      if (!(callback.data?.startsWith("userflow:") || (userId === OWNER_ID && (callback.data?.startsWith("editor:") || callback.data?.startsWith("postflow:") || callback.data?.startsWith("adminflow:"))))) { await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id, text: "این گزینه در دسترس نیست." }); return; }
+      if (callback.data.startsWith("userflow:")) {
+        const action = callback.data.slice("userflow:".length);
+        if (action === "extract:all" || action === "extract:zip") {
+          const current = await this.storage.get<Session>("session");
+          if (!current || current.state !== "awaiting_extract_selection") {
+            await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id,text:"این انتخاب منقضی شده است."});
+            return;
+          }
+          const job: Session = { state:"extracting",packName:current.packName,stickers:current.stickers,nextIndex:0,failed:0,outputMode:action === "extract:zip" ? "zip" : "individual" };
+          await this.storage.put("session",job);
+          await this.storage.put("ownerId",userId);
+          await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id,text:"دانلود شروع شد."});
+          await this.send(userId,action === "extract:zip" ? "📦 ساخت ZIP کل پک شروع شد." : "📤 ارسال جداگانهٔ تمام فایل‌های TGS شروع شد.");
+          await this.storage.setAlarm(Date.now()+100);
+          return;
+        }
+        if (action === "extract:selected") {
+          const current = await this.storage.get<Session>("session");
+          if (!current || current.state !== "awaiting_extract_selection") {
+            await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id,text:"این انتخاب منقضی شده است."});
+            return;
+          }
+          await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id});
+          await this.sendInlineMessage(userId,"شمارهٔ ایموجی‌ها را بفرست؛ مثلاً ۱،۴،۸ یا بازهٔ ۳-۷. اگر ZIP انتخابی می‌خواهی، اول ZIP را تایپ کن و بعد شماره‌ها را بنویس.",[[{key:"extract_all",text:"📤 ارسال همه به‌صورت جداگانه",callback_data:"userflow:extract:all"}],[{key:"extract_zip",text:"📦 دریافت ZIP کامل",callback_data:"userflow:extract:zip"}],[{key:"extract_cancel",text:"❌ لغو",callback_data:"userflow:cancel"}]]);
+          return;
+        }
+        if (action === "cancel") {
+          await this.storage.delete("pendingInput");
+          await this.storage.put("session",{state:"idle"} satisfies Session);
+          await this.storage.deleteAlarm();
+          await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id,text:"لغو شد."});
+          await this.send(userId,"عملیات لغو شد.");
+          return;
+        }
+        await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id,text:"گزینه نامعتبر است."});
+        return;
+      }
       if (callback.data.startsWith("adminflow:")) {
         const action = callback.data.slice("adminflow:".length);
         if (action !== "add" && action !== "remove") { await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id, text: "گزینه نامعتبر است." }); return; }
@@ -1227,7 +1264,13 @@ export class UserSession extends DurableObject<Env> {
       const argument = text.slice(command.length).trim();
       const current = await this.storage.get<Session>("session");
       if (!current || current.state !== "collecting") {
-        await this.send(userId, "برای ادغام، ابتدا دکمه «ساخت پک ایموجی» را بزن و عنوان پک مقصد را وارد کن.");
+        if (!current || current.state === "idle") {
+          await this.storage.put("session",{state:"awaiting_title"} satisfies Session);
+          await this.storage.put("pendingMergeAfterTitle",true);
+          await this.sendInlineMessage(userId,"🔗 اول عنوان پک مقصد را انتخاب کن؛ بعد لینک پک منبع را می‌گیریم.",[[{key:"merge_cancel",text:"❌ لغو",callback_data:"userflow:cancel"}]]);
+        } else {
+          await this.send(userId,"اول عملیات فعلی را تمام یا لغو کن.");
+        }
         return;
       }
       if (!argument) {
@@ -1430,7 +1473,7 @@ export class UserSession extends DurableObject<Env> {
           fileName: "emoji-" + String(i + 1).padStart(3, "0") + ".tgs",
         }));
         await this.storage.put("session", { state: "awaiting_extract_selection", packName, title: set.title, stickers: files } satisfies Session);
-        await this.send(userId, "📦 پک پیدا شد: " + set.title + "\nتعداد ایموجی‌های متحرک: " + files.length + "\n\n«همه» = ارسال جداگانه؛ «ZIP» = یک فایل ZIP از کل پک؛ «ZIP 1,4» = ZIP انتخابی. برای دانلود جداگانه یک یا چند شماره مثل 1,4,8 یا بازه 3-7 را بفرست. شماره‌ها از ۱ شروع می‌شوند.");
+        await this.sendInlineMessage(userId,"📦 پک پیدا شد: " + set.title + "\nتعداد ایموجی‌های متحرک: " + files.length + "\n\nروش دریافت را انتخاب کن:",[[{key:"extract_all",text:"📤 دانلود همه فایل‌ها جداگانه",callback_data:"userflow:extract:all"}],[{key:"extract_zip",text:"📦 دانلود کل پک در ZIP",callback_data:"userflow:extract:zip"}],[{key:"extract_selected",text:"🎯 انتخاب ایموجی‌های دلخواه",callback_data:"userflow:extract:selected"}],[{key:"extract_cancel",text:"❌ لغو",callback_data:"userflow:cancel"}]]);
       } catch (error) {
         await this.send(userId, "🔴 دریافت اطلاعات پک ناموفق بود. لینک یا نام پک را بررسی کن.\n" + (error instanceof Error ? error.message : "خطای نامشخص"));
       }
@@ -1619,6 +1662,11 @@ export class UserSession extends DurableObject<Env> {
       await this.storage.put("session", { state: "collecting", title, stickers: pending } satisfies Session);
       await this.sendConfigured(userId, "collecting", "حالا فایل‌های TGS رو بفرست؛ می‌تونی در چند پیام ارسال کنی.\nحداقل ۱ و حداکثر ۲۰۰ فایل. وقتی تموم شد دکمه پایان ساخت پک را بزن.");
       if (pending.length) await this.send(userId, "از قبل " + pending.length + " فایل TGS دریافت شده و داخل پک قرار گرفتند.");
+      if (await this.storage.get<boolean>("pendingMergeAfterTitle")) {
+        await this.storage.delete("pendingMergeAfterTitle");
+        await this.storage.put("pendingInput",{kind:"mergepack"});
+        await this.send(userId,"🔗 حالا لینک یا نام پک منبع را بفرست تا ایموجی‌های متحرکش به پک مقصد اضافه شوند.");
+      }
       return;
     }
 
