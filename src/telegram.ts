@@ -71,7 +71,7 @@ const semanticEmojiHints: Array<{ words: string[]; emoji: string[] }> = [
   { words: ["خطا", "ناموفق", "error", "failed"], emoji: ["⚠️", "❗"] },
 ];
 function normalizeEmoji(value: string): string {
-  return value.normalize("NFC").replace(/[\\uFE0E\\uFE0F\\u200D]/g, "");
+  return value.normalize("NFC").replace(/[\\uFE0E\\uFE0F]/g, "");
 }
 
 function leadingThemeEmoji(label: string, items: ThemeEmoji[]): ThemeEmoji | undefined {
