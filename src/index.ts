@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
-import type { Env, Session, TelegramUpdate } from "./types.ts";
+import type { Env, Session, TelegramStickerSet, TelegramUpdate } from "./types.ts";
 import { TelegramApiError, telegram } from "./telegram.ts";
-import { cleanCommand, isTgs, isValidUpdate, safeTitle } from "./validation.ts";
+import { cleanCommand, isTgs, isValidUpdate, parseStickerSetName, safeTitle } from "./validation.ts";
 import { AccessControl, OWNER_ID } from "./access.ts";
 
 export { AccessControl };
@@ -233,10 +233,11 @@ export class UserSession extends DurableObject<Env> {
 
   async alarm(): Promise<void> {
     const session = await this.storage.get<Session>("session");
-    if (!session || session.state !== "processing") return;
+    if (!session || (session.state !== "processing" && session.state !== "extracting")) return;
 
     try {
-      await this.processOneStep(session);
+      if (session.state === "extracting") await this.processExtractionStep(session);
+      else await this.processOneStep(session);
     } catch (error) {
       if (error instanceof TelegramApiError && error.retryable) {
         const delay = Math.max(1000, (error.retryAfter ?? 2) * 1000);
@@ -866,10 +867,10 @@ export class UserSession extends DurableObject<Env> {
       return;
     }
 
-    if (command === "/help") {
+    if (command === "/getpack" || command === "/extract") {\n      const argument = text.slice(command.length).trim();\n      const packName = parseStickerSetName(argument);\n      if (!packName) { await this.send(userId, "لینک پک ایموجی یا نام پک را بعد از دستور بفرست.\\nمثال: /getpack https://t.me/addemoji/PackName"); return; }\n      const active = await this.storage.get<Session>("session");\n      if (active && active.state !== "idle") { await this.send(userId, "اول عملیات فعلی را تمام یا لغو کن؛ بعد استخراج پک را شروع کن."); return; }\n      try {\n        const set = await telegram<TelegramStickerSet>(this.env.BOT_TOKEN, "getStickerSet", { name: packName });\n        const animated = (set.stickers ?? []).filter(item => item.is_animated && !item.is_video);\n        if (!animated.length) { await this.send(userId, "این پک فایل TGS متحرک ندارد؛ فقط پک‌های ایموجی/استیکر متحرک پشتیبانی می‌شوند."); return; }\n        const files = animated.slice(0, 200).map((item, i) => ({ fileId: item.file_id, uniqueId: item.file_unique_id, emoji: item.emoji || "😀", fileName: "emoji-" + String(i + 1).padStart(3, "0") + ".tgs" }));\n        const job: Session = { state: "extracting", packName, stickers: files, nextIndex: 0, failed: 0 };\n        await this.storage.put("session", job);\n        await this.send(userId, "📦 استخراج پک شروع شد.\\nعنوان: " + set.title + "\\nفایل‌های TGS: " + files.length + "\\nهر فایل جداگانه و بدون ZIP ارسال می‌شود. با /status وضعیت را ببین.");\n        await this.storage.setAlarm(Date.now() + 100);\n      } catch (error) { await this.send(userId, "🔴 دریافت اطلاعات پک ناموفق بود. لینک یا نام پک را بررسی کن.\\n" + (error instanceof Error ? error.message : "خطای نامشخص")); }\n      return;\n    }\n\n    if (command === "/help") {
       const helpText = [
         "📚 راهنمای Emoji World", "",
-        "/studio — بازکردن Studio و دریافت فایل TGS مستقیم در همین چت.",
+        "/studio — بازکردن Studio و دریافت فایل TGS مستقیم در همین چت.",\n        "/getpack LINK — استخراج فایل‌های TGS یک پک و ارسال جداگانه.",
         "➕ ساخت پک ایموجی",
         "/newpack — شروع ساخت پک جدید؛ سپس نام پک را بفرست.",
         "ارسال فایل — فایل‌های متحرک TGS را یکی‌یکی بفرست (۱ تا ۲۰۰ فایل).",
@@ -1037,6 +1038,46 @@ export class UserSession extends DurableObject<Env> {
 
     if (text && !command) {
       await this.sendConfigured(userId, "idle_prompt", "برای شروع ساخت پک /newpack رو بزن.");
+    }
+  }
+
+
+  private async processExtractionStep(job: Extract<Session, { state: "extracting" }>): Promise<void> {
+    const item = job.stickers[job.nextIndex];
+    if (!item) {
+      await this.send(await this.storage.get<number>("ownerId") ?? 0, ""); 
+      await this.storage.put("session", { state: "idle" } satisfies Session);
+      await this.storage.deleteAlarm();
+      return;
+    }
+    try {
+      const file = await telegram<{ file_path?: string }>(this.env.BOT_TOKEN, "getFile", { file_id: item.fileId });
+      if (!file.file_path) throw new TelegramApiError("Telegram did not return a file path", undefined, true);
+      const response = await fetch(`https://api.telegram.org/file/bot${this.env.BOT_TOKEN}/${file.file_path}`);
+      if (!response.ok) throw new TelegramApiError("Could not download TGS from Telegram", undefined, response.status >= 500);
+      const bytes = await response.arrayBuffer();
+      if (bytes.byteLength < 3 || bytes.byteLength > 64 * 1024) throw new Error("TGS file size is outside the supported range");
+      const header = new Uint8Array(bytes.slice(0, 2));
+      if (header[0] !== 0x1f || header[1] !== 0x8b) throw new Error("Downloaded file is not a gzip TGS payload");
+      const form = new FormData();
+      form.set("chat_id", String(await this.storage.get<number>("ownerId")));
+      form.set("document", new File([bytes], item.fileName, { type: "application/x-tgsticker" }));
+      const sent = await fetch(`https://api.telegram.org/bot${this.env.BOT_TOKEN}/sendDocument`, { method: "POST", body: form });
+      const result = await sent.json() as { ok?: boolean; description?: string };
+      if (!sent.ok || !result.ok) throw new TelegramApiError(result.description ?? "Telegram sendDocument failed", undefined, sent.status === 429 || sent.status >= 500);
+    } catch (error) {
+      if (error instanceof TelegramApiError && error.retryable) throw error;
+      job.failed += 1;
+    }
+    job.nextIndex += 1;
+    await this.storage.put("session", job);
+    const owner = await this.storage.get<number>("ownerId");
+    if (job.nextIndex % 10 === 0 && owner) await this.send(owner, `📤 استخراج پک… ${job.nextIndex}/${job.stickers.length}`);
+    if (job.nextIndex < job.stickers.length) await this.storage.setAlarm(Date.now() + 900);
+    else {
+      if (owner) await this.send(owner, `🟢 استخراج تمام شد.\\nارسال موفق: ${job.stickers.length - job.failed}\\nناموفق: ${job.failed}\\nفایل‌ها جداگانه ارسال شدند و ZIP نشده‌اند.`);
+      await this.storage.put("session", { state: "idle" } satisfies Session);
+      await this.storage.deleteAlarm();
     }
   }
 
