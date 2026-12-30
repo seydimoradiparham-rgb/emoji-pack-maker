@@ -967,10 +967,14 @@ export class UserSession extends DurableObject<Env> {
       const adminText = [
         "⚙️ مرکز مدیریت Emoji World",
         "",
-        "👥 دسترسی کاربران",
+        "👥 دسترسی کاربران و مدیران",
         "/allow USER_ID — فعال‌کردن دسترسی یک کاربر",
         "/deny USER_ID — لغو دسترسی یک کاربر",
         "/users — نمایش فهرست کاربران مجاز",
+        "/promote USER_ID — افزودن مدیر Mini App (فقط مالک)",
+        "/demote USER_ID — حذف مدیر Mini App (فقط مالک)",
+        "/admins — نمایش مدیران (فقط مالک)",
+        "/studio — بازکردن Mini App برای مدیران",
         "",
         "🧩 ویرایشگر حرفه‌ای",
         "/editor — بازکردن پنل تعاملی و انتخاب بخش موردنظر:",
@@ -1006,7 +1010,7 @@ export class UserSession extends DurableObject<Env> {
     }
 
     if (command === "/studio") {
-      if (userId !== OWNER_ID) { await this.send(userId, "⛔ مینی‌اپ فقط برای مالک بات فعال است."); return; }
+      if (!await isAuthorizedAdmin(this.env, userId)) { await this.send(userId, "⛔ مینی‌اپ فقط برای مدیران تأییدشده فعال است."); return; }
       const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
       const configResponse = await access.fetch("https://access.internal/config");
       const configData = await configResponse.json() as { config?: Record<string, unknown> };
