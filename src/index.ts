@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env, Session, TelegramStickerSet, TelegramUpdate } from "./types.ts";
 import { TelegramApiError, telegram } from "./telegram.ts";
-import { analyzeTgsPayload, cleanCommand, isTgs, isValidUpdate, normalizeMenuLabel, parseStickerSelection, parseStickerSetName, safeTitle, stripLeadingEmojiFallback, isHtmlDocument } from "./validation.ts";
+import { analyzeTgsPayload, cleanCommand, isTgs, isValidUpdate, normalizeMenuLabel, parseStickerSelection, parseStickerSetName, safeTitle, stripLeadingEmojiFallback, isHtmlDocument, isAnimatedTgsSticker } from "./validation.ts";
 import { AccessControl, OWNER_ID } from "./access.ts";
 import { createTgsZip } from "./zip.ts";
 import { verifyWebAppUser } from "./webapp-auth.ts";
@@ -1328,7 +1328,7 @@ export class UserSession extends DurableObject<Env> {
       }
       try {
         const set = await telegram<TelegramStickerSet>(this.env.BOT_TOKEN, "getStickerSet", { name: packName });
-        const incoming = (set.stickers ?? []).filter(item => item.is_animated && !item.is_video);
+        const incoming = (set.stickers ?? []).filter(item => isAnimatedTgsSticker(item));
         let added = 0;
         for (const item of incoming) {
           if (current.stickers.length >= 200) break;
@@ -1391,7 +1391,7 @@ export class UserSession extends DurableObject<Env> {
         const [source] = await telegram<Array<{ file_id:string; is_animated?:boolean; is_video?:boolean; emoji?:string }>>(
           this.env.BOT_TOKEN, "getCustomEmojiStickers", { custom_emoji_ids: ids },
         );
-        if (!source || !source.is_animated || source.is_video) {
+        if (!source || !isAnimatedTgsSticker(source)) {
           await this.send(userId, "این ایموجی از نوع TGS متحرک نیست؛ فعلاً تبدیل مستقیم فقط برای ایموجی‌های TGS پشتیبانی می‌شود.");
           return;
         }
@@ -1441,9 +1441,9 @@ export class UserSession extends DurableObject<Env> {
           await this.send(userId, "این لینک مربوط به پک ایموجی سفارشی نیست؛ لینک t.me/addemoji را بفرست.");
           return;
         }
-        const animated = (source.stickers ?? []).filter((item) => item.is_animated && !item.is_video);
-        if (!animated.length || animated.length !== source.stickers.length) {
-          await this.send(userId, "این نسخه فقط پک‌هایی را تبدیل می‌کند که تمام ایموجی‌هایشان TGS متحرک باشد؛ برای جلوگیری از خروجی ناقص، این پک تبدیل نشد.");
+        const animated = (source.stickers ?? []).filter((item) => isAnimatedTgsSticker(item));
+        if (!animated.length) {
+          await this.send(userId, "این پک ایموجی TGS متحرک ندارد. ایموجی‌های ثابت PNG/WebP را نمی‌توان بدون ساخت انیمیشن جدید به TGS تبدیل کرد.");
           return;
         }
         const files = animated.map((item,index) => ({
@@ -1482,7 +1482,7 @@ export class UserSession extends DurableObject<Env> {
         const set = await telegram<TelegramStickerSet>(this.env.BOT_TOKEN, "getStickerSet", { name: packName });
         const animated = (set.stickers ?? []).filter(item => item.is_animated && !item.is_video);
         if (!animated.length) {
-          await this.send(userId, "این پک فایل TGS متحرک ندارد؛ فقط پک‌های متحرک پشتیبانی می‌شوند.");
+          await this.send(userId, "این پک فایل TGS متحرک ندارد؛ ایموجی‌های ثابت/ویدیویی قابل دریافت به‌صورت TGS نیستند.");
           return;
         }
         const files = animated.slice(0, 200).map((item, i) => ({
@@ -1772,7 +1772,7 @@ export class UserSession extends DurableObject<Env> {
       await this.sendConfigured(userId,"ask_title","فایل TGS دریافت شد ✅\nاسم پک را بفرست تا این فایل و فایل‌های بعدی را داخل همان پک قرار بدهم.");
       return;
     }
-    if (message.sticker?.is_animated && !message.sticker.is_video) {
+    if (message.sticker && isAnimatedTgsSticker(message.sticker)) {
       try {
         const file = await telegram<{ file_path?: string }>(this.env.BOT_TOKEN, "getFile", { file_id: message.sticker.file_id });
         if (!file.file_path) throw new Error("مسیر فایل از تلگرام دریافت نشد.");
