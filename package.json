@@ -1,8 +1,8 @@
 {
-  "name": "emoji-pack-maker",
+  "name": "emoji-world",
   "version": "0.1.0",
   "private": true,
-  "description": "A serverless Telegram bot that turns batches of TGS files into custom emoji packs.",
+  "description": "A secure, modular Telegram Emoji World bot and admin toolkit.",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
