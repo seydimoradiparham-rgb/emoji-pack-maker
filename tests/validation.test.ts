@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanCommand, isTgs, parseStickerSetName, safeTitle } from "../src/validation.ts";
+import { cleanCommand, isTgs, parseStickerSetName, parseStickerSelection, safeTitle } from "../src/validation.ts";
 import type { TelegramMessage } from "../src/types.ts";
 
 const base: TelegramMessage = {
@@ -126,4 +126,13 @@ test("normalizeMenuLabel matches Persian reply-keyboard labels with emoji", asyn
   assert.equal(normalizeMenuLabel("🧩 ساخت پک ایموجی"), normalizeMenuLabel("ساخت پک ایموجی"));
   assert.equal(normalizeMenuLabel("📥 دانلود پک"), normalizeMenuLabel("دانلود پک"));
   assert.equal(normalizeMenuLabel("پایان ساخت پک"), normalizeMenuLabel("پایان‌ ساخت پک"));
+});
+
+test("parseStickerSelection supports whole pack, one item, ranges and Persian digits", () => {
+  assert.deepEqual(parseStickerSelection("همه", 5), [0, 1, 2, 3, 4]);
+  assert.deepEqual(parseStickerSelection("3", 5), [2]);
+  assert.deepEqual(parseStickerSelection("1, ۳، 5", 5), [0, 2, 4]);
+  assert.deepEqual(parseStickerSelection("2-4", 5), [1, 2, 3]);
+  assert.equal(parseStickerSelection("0", 5), null);
+  assert.equal(parseStickerSelection("1-6", 5), null);
 });
