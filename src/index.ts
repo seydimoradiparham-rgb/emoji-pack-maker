@@ -62,7 +62,7 @@ $('close').onclick=()=>tg?.close();$('auth').textContent=initData?'اتصال ت
 (async()=>{if(!initData)return;try{const r=await fetch('/api/admin/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({initData})});if(!r.ok)throw new Error();$('auth').textContent='دسترسی مدیر تأیید شد';try{const custom=await fetch('/api/admin/html',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({initData})});if(custom.ok){const html=await custom.text();if(html.trim()){document.open();document.write(html);document.close();return;}}}catch(_){}}catch{$('auth').textContent='دسترسی غیرمجاز';$('send').disabled=true;status('دسترسی مدیر تأیید نشد.','err');}})();
 })();
 </script></body></html>`;
-      return new Response(studio, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline' https://telegram.org; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:" } });
+      return new Response(studio, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline' https://telegram.org https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self'; img-src 'self' data: blob:" } });
     }
 
     if (request.method === "POST" && url.pathname === "/api/admin/html") {
