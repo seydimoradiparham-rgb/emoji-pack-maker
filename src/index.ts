@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env, Session, TelegramStickerSet, TelegramUpdate } from "./types.ts";
 import { TelegramApiError, telegram } from "./telegram.ts";
-import { analyzeTgsPayload, cleanCommand, isTgs, isValidUpdate, parseStickerSetName, safeTitle } from "./validation.ts";
+import { analyzeTgsPayload, cleanCommand, isTgs, isValidUpdate, normalizeMenuLabel, parseStickerSetName, safeTitle } from "./validation.ts";
 import { AccessControl, OWNER_ID } from "./access.ts";
 
 export { AccessControl };
@@ -393,11 +393,6 @@ export class UserSession extends DurableObject<Env> {
     const pendingEditorState = userId === OWNER_ID ? await this.storage.get<{target:string;field:string}>("editorState") : undefined;
     const pendingPostFlowState = userId === OWNER_ID ? await this.storage.get<{step:string}>("postFlow") : undefined;
     if (text && !command && !pendingEditorState && !pendingPostFlowState) {
-      const normalizeMenuLabel = (value: string) => value
-        .normalize("NFKC")
-        .replace(/[\\p{Extended_Pictographic}\\uFE0E\\uFE0F\\u200D]/gu, "")
-        .replace(/[^\\p{L}\\p{N}]+/gu, "")
-        .toLocaleLowerCase("fa");
       const aliases: Record<string, string[]> = {
         newpack: ["ساخت پک ایموجی", "ساخت پک جدید", "ساخت پک", "پک جدید"],
         getpack: ["دانلود پک", "دریافت پک", "دریافت پک به فایل tgs"],
