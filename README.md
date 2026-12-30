@@ -27,6 +27,7 @@ The scheduler is a separate persistent Node.js service because the Worker handle
 - `BOT_TOKEN`: same bot token used by the Worker
 - `API_ID` and `API_HASH`: Telegram application credentials
 - `MT_PROTO_SECRET`: a long random shared secret
+- `ALLOWED_CHANNELS`: required comma-separated list containing the selected channel username/ID; the scheduler fails closed if this is missing or the requested channel is not listed
 - `PORT`: supplied by the hosting platform (optional locally)
 
 Configure these on the Cloudflare Worker:
@@ -34,7 +35,7 @@ Configure these on the Cloudflare Worker:
 - `MT_PROTO_URL`: public HTTPS base URL of the scheduler service
 - `MT_PROTO_SECRET`: exactly the same shared secret
 
-Do not put real values in Git or send them in chat. The scheduler rejects requests without the shared secret and accepts only a literal dot as the post body. It schedules for exactly 86,400 seconds after the Publish action. Until the scheduler service is deployed and both sides have their variables configured, Publish safely refuses to send anything and preserves the draft.
+Do not put real values in Git or send them in chat. The scheduler rejects requests without the shared secret, requires an explicit channel allow-list, and accepts only a literal dot as the post body. It schedules for exactly 86,400 seconds after the Publish action. Until the scheduler service is deployed and both sides have their variables configured, Publish safely refuses to send anything and preserves the draft.
 
 ## TGS download and pack extraction
 
@@ -125,7 +126,7 @@ Use a secure public HTTPS tunnel only for local webhook testing. For normal use,
 
 ## Interactive owner editor
 
-The owner can send `/editor` to open a guided Telegram inline-keyboard editor. Choose bot messages or reply-menu buttons, inspect the currently configured value (or built-in default), then select the exact field to change. Text, custom emoji IDs, and menu button styles are edited in separate guided steps. The channel-post section also lets the owner replace the current draft text. `/editmessage` and `/editmenu` remain available for advanced/manual use.
+The owner can send `/editor` to open a guided Telegram inline-keyboard editor. Choose bot messages or reply-menu buttons, inspect the currently configured value (or built-in default), then select the exact field to change. Text, custom emoji IDs, and menu button styles are edited in separate guided steps. The channel-post section keeps the post body fixed to a single dot; only the button configuration is editable. `/editmessage` and `/editmenu` remain available for advanced/manual use.
 
 
 ## Emoji World admin security
