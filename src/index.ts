@@ -883,7 +883,7 @@ export class UserSession extends DurableObject<Env> {
       await this.storage.delete("editorState");
       await this.storage.put("postFlow", { step: "button_color", text: ".", entities: [], buttons: [] });
       await this.storage.delete("channelDraft");
-      await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "📝 متن پست به‌صورت ثابت «.» تنظیم شد و دیگر از تو متن نمی‌گیرم.\\n\\nمرحله ۱ — رنگ دکمه را انتخاب کن یا بدون دکمه ذخیره کن:", reply_markup: { inline_keyboard: [[{ text: "بدون رنگ", callback_data: "postflow:color:none" }], [{ text: "آبی", callback_data: "postflow:color:primary" }, { text: "سبز", callback_data: "postflow:color:success" }, { text: "قرمز", callback_data: "postflow:color:danger" }], [{ text: "ذخیره بدون دکمه", callback_data: "postflow:done" }]] } });
+      await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "📝 متن پست به‌صورت ثابت «.» تنظیم شد و دیگر از تو متن نمی‌گیرم.\n\nمرحله ۱ — رنگ دکمه را انتخاب کن یا بدون دکمه ذخیره کن:", reply_markup: { inline_keyboard: [[{ text: "بدون رنگ", callback_data: "postflow:color:none" }], [{ text: "آبی", callback_data: "postflow:color:primary" }, { text: "سبز", callback_data: "postflow:color:success" }, { text: "قرمز", callback_data: "postflow:color:danger" }], [{ text: "ذخیره بدون دکمه", callback_data: "postflow:done" }]] } });
       return;
     }
 
