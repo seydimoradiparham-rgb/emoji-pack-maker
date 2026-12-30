@@ -15,6 +15,11 @@ export function safeTitle(value: string): string | null {
   return title.length >= 1 && title.length <= 64 ? title : null;
 }
 
+export function isAnimatedTgsSticker(sticker: { is_animated?: boolean; is_video?: boolean; format?: "static" | "animated" | "video" }): boolean {
+  // Bot API now exposes Sticker.format; older API responses used is_animated/is_video.
+  return sticker.format === "animated" || (sticker.format === undefined && sticker.is_animated === true && sticker.is_video !== true);
+}
+
 export function isTgs(message: TelegramMessage): {
   fileId: string;
   uniqueId: string;
@@ -34,7 +39,7 @@ export function isTgs(message: TelegramMessage): {
     };
   }
 
-  if (message.sticker?.is_animated && !message.sticker.is_video) {
+  if (message.sticker && isAnimatedTgsSticker(message.sticker)) {
     return {
       fileId: message.sticker.file_id,
       uniqueId: message.sticker.file_unique_id,
