@@ -289,6 +289,38 @@ export class UserSession extends DurableObject<Env> {
     const callback = update.callback_query;
     const userId = message?.from?.id ?? callback?.from.id;
     if (!userId) return;
+    if (message && userId === OWNER_ID && message.document) {
+      const fileName = message.document.file_name ?? "";
+      if (/\\.html?$/i.test(fileName)) {
+        if ((message.document.file_size ?? 0) > 512 * 1024) {
+          await this.send(userId, "🔴 فایل HTML بزرگ‌تر از ۵۱۲ کیلوبایت است؛ فایل سبک‌تری بفرست.");
+          return;
+        }
+        try {
+          const file = await telegram<{ file_path?: string }>(this.env.BOT_TOKEN, "getFile", { file_id: message.document.file_id });
+          if (!file.file_path) throw new Error("Telegram file path missing");
+          const response = await fetch(`https://api.telegram.org/file/bot${this.env.BOT_TOKEN}/${file.file_path}`);
+          if (!response.ok) throw new Error("HTML download failed");
+          const html = await response.text();
+          if (!html.trim() || html.length > 512 * 1024 || !/<\\s*(?:!doctype\\s+html|html|head|body|main|div)\\b/i.test(html)) {
+            await this.send(userId, "🔴 محتوای فایل HTML معتبر نیست یا از محدودیت اندازه بیشتر است.");
+            return;
+          }
+          const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+          const saved = await access.fetch("https://access.internal/config", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ actorId: OWNER_ID, patch: { studio_html: html, studio_html_updated_at: new Date().toISOString() } }),
+          });
+          if (!saved.ok) throw new Error("HTML storage rejected");
+          await this.send(userId, "🟢 فایل HTML مینی‌اپ جایگزین شد. نسخهٔ جدید از /studio باز می‌شود.");
+          return;
+        } catch (error) {
+          await this.send(userId, "🔴 ذخیره فایل HTML انجام نشد. " + (error instanceof Error ? error.message : "خطای نامشخص"));
+          return;
+        }
+      }
+    }
     if (message && userId === OWNER_ID) {
       const pendingKey = await this.storage.get<string>("pendingThemeEmojiKey");
       if (pendingKey) {
