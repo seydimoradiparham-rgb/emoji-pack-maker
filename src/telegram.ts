@@ -85,8 +85,10 @@ function semanticThemeMatch(label: string, items: ThemeEmoji[]): ThemeEmoji | un
 function decorateMessagePayload(payload: Record<string, unknown>, items: ThemeEmoji[]): Record<string, unknown> {
   if (!items.length) return payload;
   const next: Record<string, unknown> = { ...payload };
-  if (typeof payload.text === "string") {
-    const existing = Array.isArray(payload.entities) ? payload.entities as Array<Record<string, unknown>> : [];
+  for (const [contentField, entityField] of [["text", "entities"], ["caption", "caption_entities"]] as const) {
+    const content = payload[contentField];
+    if (typeof content !== "string") continue;
+    const existing = Array.isArray(payload[entityField]) ? payload[entityField] as Array<Record<string, unknown>> : [];
     const additions: Array<Record<string, unknown>> = [];
     const occupied = existing
       .filter((entity) => Number.isInteger(entity.offset) && Number.isInteger(entity.length))
@@ -94,8 +96,8 @@ function decorateMessagePayload(payload: Record<string, unknown>, items: ThemeEm
     const candidates = [...items].sort((a, b) => b.emoji.length - a.emoji.length);
     for (const item of candidates) {
       let from = 0;
-      while (from < payload.text.length && additions.length < 100) {
-        const offset = payload.text.indexOf(item.emoji, from);
+      while (from < content.length && additions.length < 100) {
+        const offset = content.indexOf(item.emoji, from);
         if (offset < 0) break;
         const end = offset + item.emoji.length;
         const overlaps = occupied.some(([start, stop]) => offset < stop && end > start) ||
@@ -104,7 +106,7 @@ function decorateMessagePayload(payload: Record<string, unknown>, items: ThemeEm
         from = end;
       }
     }
-    if (additions.length) next.entities = [...existing, ...additions].sort((a, b) => Number(a.offset) - Number(b.offset));
+    if (additions.length) next[entityField] = [...existing, ...additions].sort((a, b) => Number(a.offset) - Number(b.offset));
   }
 
   const markup = payload.reply_markup;
@@ -121,14 +123,17 @@ function decorateMessagePayload(payload: Record<string, unknown>, items: ThemeEm
         if (typeof label !== "string") return button;
         // A button icon is rendered separately by Telegram. Remove the same
         // leading Unicode glyph from its text to avoid showing it twice.
-        const match = items.find((item) => label.startsWith(item.emoji)) ?? semanticThemeMatch(label, items);
+        const leadingMatch = items.find((item) => label.startsWith(item.emoji));
+        const match = leadingMatch ?? semanticThemeMatch(label, items);
         const updatedButton: Record<string, unknown> = { ...value };
         if (field === "inline_keyboard" && !updatedButton.style) {
           updatedButton.style = "primary";
         }
         if (match) {
           if (!updatedButton.icon_custom_emoji_id) updatedButton.icon_custom_emoji_id = match.id;
-          updatedButton.text = label.slice(match.emoji.length).replace(/^\\s+/, "");
+          // Only remove a glyph when that exact glyph was visibly at the start.
+          // Semantic matches supply an icon without changing the button wording.
+          if (leadingMatch) updatedButton.text = label.slice(leadingMatch.emoji.length).replace(/^\\s+/, "");
         }
         return updatedButton;
       }) : row);
@@ -165,10 +170,19 @@ export async function telegram<T>(
 
   let attemptPayload = payload;
   let decorated = false;
-  if (method === "sendMessage") {
+  const themeableMethods = new Set([
+    "sendMessage", "editMessageText", "editMessageCaption",
+    "sendPhoto", "sendVideo", "sendAnimation", "sendDocument",
+    "sendAudio", "sendVoice", "sendVideoNote",
+  ]);
+  if (themeableMethods.has(method)) {
     const items = await getThemeEmojiItems(token);
     const candidate = decorateMessagePayload(payload, items);
-    decorated = candidate !== payload && (candidate.entities !== payload.entities || candidate.reply_markup !== payload.reply_markup);
+    decorated = candidate !== payload && (
+      candidate.entities !== payload.entities ||
+      candidate.caption_entities !== payload.caption_entities ||
+      candidate.reply_markup !== payload.reply_markup
+    );
     if (decorated) attemptPayload = candidate;
   }
 
