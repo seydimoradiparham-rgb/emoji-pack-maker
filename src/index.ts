@@ -528,7 +528,7 @@ export class UserSession extends DurableObject<Env> {
           }
           menuLabel = menuLabel.trim();
           patch["menu_text_"+key] = menuLabel.slice(0,64);
-          patch["emoji_menu_"+key] = customEntities[0]?.custom_emoji_id ?? "";
+          patch["emoji_menu_"+key] = customEntities[0]?.custom_emoji_id ?? ""; patch["emoji_menu_fallback_"+key] = customEntities[0] ? rawText.slice(customEntities[0].offset, customEntities[0].offset + customEntities[0].length) : "";
         }
         if (editorState.field === "menu_style") { if (!["primary","success","danger"].includes(text)) { await this.send(userId,"رنگ معتبر نیست؛ primary یا success یا danger را بفرست."); return; } patch["menu_style_"+key] = text; }
         if (Object.keys(patch).length) { const access=this.env.ACCESS.get(this.env.ACCESS.idFromName("global")); await access.fetch("https://access.internal/config",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({actorId:userId,patch})}); }
