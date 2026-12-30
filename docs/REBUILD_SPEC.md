@@ -32,9 +32,9 @@ Status: requirements baseline for the clean rebuild. This document contains user
 
 ## Channel publishing
 - Bot must be an administrator in the selected channel with the required posting permissions.
-- The owner selects the channel inside the bot, writes the post text, and adds inline URL buttons. Button setup includes optional button color/style, title (including a supported custom emoji), and URL. Support multiple buttons as requested.
-- Preview and edit the post and buttons before publication. Publish as the channel so the post carries the channel identity, not the bot's profile.
-- Requested manual scheduled-message behavior: create a native Telegram scheduled message in the channel with placeholder text `.`, defaulting to one day later, so the owner can edit Premium emojis and send it earlier.
+- The owner selects the channel inside the bot. The post body must be exactly the single character `.`; the bot must not ask the owner to write any other post text. The owner configures the remaining post elements, including inline URL buttons, optional supported button color/style, title, and URL. Support multiple buttons as requested.
+- Preview the exact placeholder body and configured buttons before scheduling. Do not add helper text, labels, or explanatory text to the channel post.
+- Requested manual scheduled-message behavior: create a native Telegram scheduled message in the channel with placeholder text `.`, exactly 24 hours later, so the owner can edit the message (including Premium emojis) in Telegram and send it earlier.
 - Important platform boundary: the Telegram Bot API does not expose creation of native channel scheduled messages that appear in the channel owner's Scheduled Messages UI for manual editing. Do not silently substitute a Worker timer and call it native scheduling. This requirement remains blocked unless Telegram exposes a supported API or the workflow is changed by the owner.
 
 ## Quality and delivery rules
