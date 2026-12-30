@@ -678,7 +678,7 @@ export class UserSession extends DurableObject<Env> {
       }
       lines.push("", "⌨️ دکمه‌های منو:");
       for (const [key,label] of menuKeys) lines.push("• " + label + " — " + (typeof config["menu_text_" + key] === "string" ? "سفارشی" : "پیش‌فرض") + " (" + key + ")");
-      lines.push("", "برای ویرایش متن و ایموجی با هم /editor را باز کن. دستورهای /editmessage و /editmenu نیز برای ویرایش سریع فعال‌اند.");
+      lines.push("", "برای ویرایش متن و ایموجی با هم /editor را باز کن. برای هر کلید متنی ذخیره‌شده نیز /edittext KEY را بزن. دستورهای /editmessage و /editmenu برای ویرایش سریع فعال‌اند.");
       await this.send(userId, lines.join("\n"));
       return;
     }
@@ -1014,6 +1014,8 @@ export class UserSession extends DurableObject<Env> {
         "🧩 ویرایشگر حرفه‌ای",
         "/editor — بازکردن پنل تعاملی و انتخاب بخش موردنظر:",
         "/setstudiohtml — جایگزینی فایل HTML مینی‌اپ مدیران",
+        "/texts — فهرست متن‌ها و کلیدهای سفارشی قابل ویرایش",
+        "/edittext KEY — ویرایش متن و ایموجی سفارشی هر کلید ذخیره‌شده",
         "/tosticker — تبدیل یک ایموجی سفارشی متحرک به استیکر معمولی؛ ایموجی را در همان پیام قرار بده.",
         "/convertpack — تبدیل یک پک ایموجی سفارشی به پک یا پک‌های استیکر معمولی.",
         "• پیام‌های بات: متن و ایموجی‌های سفارشی",
