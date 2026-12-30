@@ -1891,7 +1891,44 @@ export class UserSession extends DurableObject<Env> {
   private async sendHomeMenu(chatId: number): Promise<void> {
     const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
     const response = await access.fetch("https://access.internal/config");
-    const { config } = await response.json() as { config: Record<string, unknown> };
+    const stored = await response.json() as { config: Record<string, unknown> };
+    const config = { ...stored.config };
+
+    // Automatically load the exact NewsEmoji pack supplied by the owner and
+    // assign its custom emoji IDs to matching home-menu icons. This makes the
+    // supplied pack part of the actual UI instead of leaving it behind a
+    // manual /loadtheme command.
+    try {
+      const set = await telegram<TelegramStickerSet>(this.env.BOT_TOKEN, "getStickerSet", { name: "NewsEmoji" });
+      const items = (set.stickers ?? []).filter(item => item.type === "custom_emoji" && item.custom_emoji_id);
+      if (items.length) {
+        const keys = ["newpack","getpack","mergepack","getsticker","convertpack","analyzetgs","mypacks","stats","status","done","cancel","help"];
+        const fallbacks = ["🧩","📥","🔗","🎞","🎭","🔎","🗂","📊","📈","✅","❌","❔"];
+        const patch: Record<string, string> = {};
+        for (let i = 0; i < keys.length; i++) {
+          const glyph = fallbacks[i];
+          const match = items.find(item => item.emoji === glyph) ?? items[i % items.length];
+          if (match.custom_emoji_id) patch["emoji_menu_" + keys[i]] = match.custom_emoji_id;
+          patch["emoji_menu_fallback_" + keys[i]] = glyph;
+        }
+        await access.fetch("https://access.internal/config", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ actorId: OWNER_ID, patch }),
+        });
+        Object.assign(config, patch);
+        await this.storage.put("themePack", {
+          name: set.name,
+          title: set.title,
+          ids: items.map(item => item.custom_emoji_id),
+          loadedAt: Date.now(),
+        });
+      }
+    } catch (error) {
+      // Keep the last successfully saved icon IDs if Telegram is temporarily
+      // unable to return the public pack.
+      console.error("NewsEmoji pack auto-load failed; keeping saved menu icons", error);
+    }
     const welcome = typeof config.text_welcome === "string" && config.text_welcome
       ? config.text_welcome
       : "✨ به Emoji World خوش اومدی!\n\nاز دکمه‌های پایین برای انتخاب ابزار استفاده کن.";
