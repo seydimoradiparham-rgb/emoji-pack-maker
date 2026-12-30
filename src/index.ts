@@ -11,7 +11,54 @@ export default {
     const url = new URL(request.url);
 
     if (request.method === "GET" && url.pathname === "/health") {
-      return Response.json({ ok: true, service: "emoji-pack-maker" });
+      return Response.json({ ok: true, service: "emoji-world" });
+    }
+
+    // Mini App authentication: Telegram initData is verified server-side.
+    // The HTML shell is not treated as a security boundary; every admin API
+    // must independently validate this signed payload.
+    if (request.method === "POST" && url.pathname === "/api/admin/verify") {
+      if (!env.BOT_TOKEN) return Response.json({ ok: false, error: "Bot is not configured" }, { status: 503 });
+      try {
+        const raw = await request.text();
+        if (raw.length > 16_384) return Response.json({ ok: false, error: "Request too large" }, { status: 413 });
+        const body = JSON.parse(raw) as { initData?: unknown };
+        if (typeof body.initData !== "string" || body.initData.length > 12_000) {
+          return Response.json({ ok: false, error: "Invalid Telegram session" }, { status: 400 });
+        }
+        const params = new URLSearchParams(body.initData);
+        const suppliedHash = params.get("hash");
+        const authDate = Number(params.get("auth_date"));
+        const userRaw = params.get("user");
+        if (!suppliedHash || !/^[a-f0-9]{64}$/i.test(suppliedHash) || !Number.isInteger(authDate) || !userRaw) {
+          return Response.json({ ok: false, error: "Invalid Telegram session" }, { status: 401 });
+        }
+        const now = Math.floor(Date.now() / 1000);
+        if (authDate > now + 30 || now - authDate > 300) {
+          return Response.json({ ok: false, error: "Session expired. Reopen Emoji World from Telegram." }, { status: 401 });
+        }
+        params.delete("hash");
+        params.delete("signature");
+        const checkString = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => k + "=" + v).join("\\n");
+        const encoder = new TextEncoder();
+        const secretKey = await crypto.subtle.importKey("raw", encoder.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+        const secret = await crypto.subtle.sign("HMAC", secretKey, encoder.encode(env.BOT_TOKEN));
+        const validationKey = await crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+        const digest = new Uint8Array(await crypto.subtle.sign("HMAC", validationKey, encoder.encode(checkString)));
+        const calculatedHash = [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
+        if (calculatedHash !== suppliedHash.toLowerCase()) {
+          return Response.json({ ok: false, error: "Telegram signature check failed" }, { status: 401 });
+        }
+        const user = JSON.parse(userRaw) as { id?: unknown };
+        if (!Number.isSafeInteger(user.id) || user.id !== OWNER_ID) {
+          return Response.json({ ok: false, error: "این پنل فقط برای مالک فعاله." }, { status: 403 });
+        }
+        return Response.json({ ok: true, userId: OWNER_ID, role: "owner" }, {
+          headers: { "cache-control": "no-store", "referrer-policy": "no-referrer" },
+        });
+      } catch {
+        return Response.json({ ok: false, error: "Could not verify Telegram session" }, { status: 400 });
+      }
     }
 
     // One-time setup page: the webhook secret is submitted in the HTTPS POST
@@ -19,7 +66,7 @@ export default {
     if (request.method === "GET" && url.pathname === "/setup") {
       return new Response(`<!doctype html>
 <html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Emoji Pack Maker setup</title>
+<title>Emoji World setup</title>
 <style>body{font:16px system-ui;max-width:480px;margin:40px auto;padding:0 18px}input,button{box-sizing:border-box;width:100%;padding:13px;margin:8px 0}#result{white-space:pre-wrap}</style>
 <h2>Connect Telegram webhook</h2>
 <p>Enter the WEBHOOK_SECRET saved in Cloudflare. It will be sent securely in the request body and will not be stored by this page.</p>
@@ -204,7 +251,7 @@ export class UserSession extends DurableObject<Env> {
         const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global")); const response = await access.fetch("https://access.internal/config"); const {config} = await response.json() as {config:Record<string,unknown>};
         if (group === "post") { const draft = await this.storage.get<{text:string;entities?:Array<{type:string;offset:number;length:number;custom_emoji_id?:string}>;buttons:Array<{text:string;url:string}>}>("channelDraft"); if (!draft) { await this.send(userId,"اول با /post یک پیش‌نویس بساز."); return; } await this.storage.put("editorState",{target:"post",field:"post_text"}); await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id}); await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"نسخه فعلی پست:\n\n"+draft.text+"\n\nویرایش یکجای پست و دکمه‌ها: متن پست را بنویس؛ سپس یک خط ---BUTTONS--- و در خط‌های بعدی هر دکمه را به شکل «عنوان | https://example.com» وارد کن. ایموجی پریمیوم را مستقیم داخل عنوان دکمه بگذار. بدون بخش دکمه هم فقط متن پست را بفرست."}); return; }
         const menu = group === "menus"; const textKey = menu ? "menu_text_" + key : "text_" + key; const emojiKey = menu ? "emoji_menu_" + key : "emoji_" + key;
-        const fallback:Record<string,string> = {welcome:"✨ به Emoji Pack Maker خوش اومدی!\n\nبرای ساخت پک /newpack رو بزن.",ask_title:"اسم پک رو بفرست. عنوان باید بین ۱ تا ۶۴ کاراکتر باشه.",invalid_title:"عنوان نامعتبره؛ یک عنوان ۱ تا ۶۴ کاراکتری بفرست.",collecting:"حالا فایل‌های TGS رو بفرست؛ وقتی تموم شد /done رو بفرست.",idle_prompt:"برای شروع ساخت پک /newpack رو بزن.",newpack:"/newpack",status:"/status",cancel:"/cancel",admin:"/admin"};
+        const fallback:Record<string,string> = {welcome:"✨ به Emoji World خوش اومدی!\n\nبرای ساخت پک /newpack رو بزن.",ask_title:"اسم پک رو بفرست. عنوان باید بین ۱ تا ۶۴ کاراکتر باشه.",invalid_title:"عنوان نامعتبره؛ یک عنوان ۱ تا ۶۴ کاراکتری بفرست.",collecting:"حالا فایل‌های TGS رو بفرست؛ وقتی تموم شد /done رو بفرست.",idle_prompt:"برای شروع ساخت پک /newpack رو بزن.",newpack:"/newpack",status:"/status",cancel:"/cancel",admin:"/admin"};
         const current = typeof config[textKey] === "string" && config[textKey] ? String(config[textKey]) : fallback[key]; const emoji = typeof config[emojiKey] === "string" && config[emojiKey] ? String(config[emojiKey]) : "تنظیم نشده"; const style = typeof config["menu_style_" + key] === "string" ? String(config["menu_style_" + key]) : "primary";
         await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id});
         await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"نسخه فعلی:\n\n"+current+(menu ? "\nرنگ دکمه: "+style : "")+"\n\nمتن را همراه ایموجی(های) سفارشی پریمیوم در یک پیام بفرست. ایموجی را مستقیماً از پنل ایموجی تلگرام انتخاب کن؛ نیازی به شناسه نیست.",reply_markup:{inline_keyboard:[[ {text:"✏️ ویرایش متن + ایموجی",callback_data:"editor:field:"+(menu?"menu_label:":"message_text:")+key} ],...(menu ? [[{text:"🎨 رنگ دکمه",callback_data:"editor:field:menu_style:"+key}]] : []),[{text:"↩️ برگشت",callback_data:"editor:"+group}]]}}); return;
