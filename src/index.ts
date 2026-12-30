@@ -369,7 +369,7 @@ export class UserSession extends DurableObject<Env> {
           flow.emojiFallback = undefined;
           await this.storage.put("postFlow",flow);
           await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id});
-          await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"مرحله ۲ از ۴ — رنگ دکمه را انتخاب کن:",reply_markup:{inline_keyboard:[[{text:"بدون رنگ",callback_data:"postflow:color:none"}],[{text:"آبی",callback_data:"postflow:color:primary"},{text:"سبز",callback_data:"postflow:color:success"},{text:"قرمز",callback_data:"postflow:color:danger"}]]}});
+          await this.sendInlineMessage(userId,"مرحله ۲ از ۴ — رنگ دکمه را انتخاب کن:",[[{key:"post_color_none",text:"بدون رنگ",callback_data:"postflow:color:none"}],[{key:"post_color_primary",text:"آبی",callback_data:"postflow:color:primary"},{key:"post_color_success",text:"سبز",callback_data:"postflow:color:success"},{key:"post_color_danger",text:"قرمز",callback_data:"postflow:color:danger"}]]);
           return;
         }
         if (flowAction === "done") {
@@ -617,7 +617,7 @@ export class UserSession extends DurableObject<Env> {
         postFlow.entities = customEntities;
         postFlow.step = "button_color";
         await this.storage.put("postFlow",postFlow);
-        await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"🟢 مرحله ۱ از ۴ — متن پست ذخیره شد.\n\nمرحله ۲ از ۴ — رنگ دکمه را انتخاب کن:",reply_markup:{inline_keyboard:[[{text:"بدون رنگ",callback_data:"postflow:color:none"}],[{text:"آبی",callback_data:"postflow:color:primary"},{text:"سبز",callback_data:"postflow:color:success"},{text:"قرمز",callback_data:"postflow:color:danger"}]]}});
+        await this.sendInlineMessage(userId,"🟢 مرحله ۱ از ۴ — متن پست ذخیره شد.\n\nمرحله ۲ از ۴ — رنگ دکمه را انتخاب کن:",[[{key:"post_color_none",text:"بدون رنگ",callback_data:"postflow:color:none"}],[{key:"post_color_primary",text:"آبی",callback_data:"postflow:color:primary"},{key:"post_color_success",text:"سبز",callback_data:"postflow:color:success"},{key:"post_color_danger",text:"قرمز",callback_data:"postflow:color:danger"}]]);
         return;
       }
       if (postFlow.step === "button_label") {
@@ -641,7 +641,7 @@ export class UserSession extends DurableObject<Env> {
         postFlow.buttons.push({text:postFlow.label ?? "لینک",url:text,...(postFlow.emojiId ? {icon_custom_emoji_id:postFlow.emojiId} : {}),...(postFlow.emojiFallback ? {fallbackEmoji:postFlow.emojiFallback} : {}),...(postFlow.style ? {style:postFlow.style} : {})});
         postFlow.step = "after_button";
         await this.storage.put("postFlow",postFlow);
-        await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"🟢 دکمه ذخیره شد. دکمه دیگری هم می‌خواهی؟",reply_markup:{inline_keyboard:[[{text:"➕ افزودن دکمه دیگر",callback_data:"postflow:add"}],[{text:"✅ پایان و ذخیره پست",callback_data:"postflow:done"}]]}});
+        await this.sendInlineMessage(userId,"🟢 دکمه ذخیره شد. دکمه دیگری هم می‌خواهی؟",[[{key:"post_add_button",text:"➕ افزودن دکمه دیگر",callback_data:"postflow:add"}],[{key:"post_done",text:"✅ پایان و ذخیره پست",callback_data:"postflow:done"}]]);
         return;
       }
     }
@@ -736,7 +736,7 @@ export class UserSession extends DurableObject<Env> {
         text: result.admins.length
           ? "🛡 مدیران Emoji World\\n\\n" + result.admins.map((id) => "• " + id).join("\\n")
           : "هنوز مدیری اضافه نشده است.",
-        reply_markup: { inline_keyboard: [[{ text: "➕ افزودن مدیر", callback_data: "adminflow:add" }, { text: "➖ حذف مدیر", callback_data: "adminflow:remove" }], [{ text: "↩️ منوی اصلی", callback_data: "editor:home" }]] },
+        reply_markup: (await this.buildInlineKeyboard([[{key:"admin_add",text:"➕ افزودن مدیر",callback_data:"adminflow:add"},{key:"admin_remove",text:"➖ حذف مدیر",callback_data:"adminflow:remove"}],[{key:"admin_home",text:"↩️ منوی اصلی",callback_data:"editor:home"}]])).primary,
       });
       return;
     }
@@ -1013,14 +1013,14 @@ export class UserSession extends DurableObject<Env> {
       const previewEntities = (draft.entities ?? [])
         .filter((entity) => entity.type === "custom_emoji" && Number.isInteger(entity.offset) && Number.isInteger(entity.length) && entity.offset >= 0 && entity.length > 0 && entity.offset + entity.length <= draft.text.length && !!entity.custom_emoji_id)
         .map((entity) => ({ ...entity, offset: entity.offset + previewPrefix.length }));
-      const previewKeyboard = draft.buttons.length ? {
-        inline_keyboard: draft.buttons.map((button) => [{
-          text: (button.fallbackEmoji ?? "") + button.text,
-          url: button.url,
-          ...(button.icon_custom_emoji_id ? { icon_custom_emoji_id: button.icon_custom_emoji_id } : {}),
-          ...(button.style ? { style: button.style } : {}),
-        }]),
-      } : undefined;
+      const previewKeyboard = draft.buttons.length ? (await this.buildInlineKeyboard(draft.buttons.map((button,index) => [{
+        key:"post_draft_button_" + index,
+        text:button.text,
+        fallbackText:(button.fallbackEmoji ?? "") + button.text,
+        url:button.url,
+        icon_custom_emoji_id:button.icon_custom_emoji_id,
+        style:button.style,
+      }]))).primary : undefined;
       try {
         await telegram(this.env.BOT_TOKEN, "sendMessage", {
           chat_id: userId,
@@ -1036,7 +1036,7 @@ export class UserSession extends DurableObject<Env> {
           await telegram(this.env.BOT_TOKEN, "sendMessage", {
             chat_id: userId,
             text: "دکمه‌های پیش‌نمایش:",
-            reply_markup: { inline_keyboard: draft.buttons.map((button) => [{ text: (button.fallbackEmoji ?? "") + button.text, url: button.url, ...(button.style ? { style: button.style } : {}) }]) },
+            reply_markup: (await this.buildInlineKeyboard(draft.buttons.map((button,index) => [{key:"post_draft_button_" + index,text:button.text,fallbackText:(button.fallbackEmoji ?? "") + button.text,url:button.url,style:button.style}]))).fallback,
           }).catch(() => undefined);
         }
       }
@@ -1066,13 +1066,13 @@ export class UserSession extends DurableObject<Env> {
       }
       // Try to preserve custom emoji entities in channel text. If Telegram rejects
       // a stale or unsupported custom emoji ID, retry once with plain text.
-      const fallbackKeyboard = draft.buttons.length ? {
-        inline_keyboard: draft.buttons.map((button) => [{
-          text: (button.fallbackEmoji ?? "") + button.text,
-          url: button.url,
-          ...(button.style ? { style: button.style } : {}),
-        }]),
-      } : undefined;
+      const fallbackKeyboard = draft.buttons.length ? (await this.buildInlineKeyboard(draft.buttons.map((button,index) => [{
+        key:"post_draft_button_" + index,
+        text:button.text,
+        fallbackText:(button.fallbackEmoji ?? "") + button.text,
+        url:button.url,
+        style:button.style,
+      }]))).fallback : undefined;
       try {
         const validEntities = (draft.entities ?? []).filter((entity) => entity.type === "custom_emoji" && Number.isInteger(entity.offset) && Number.isInteger(entity.length) && entity.offset >= 0 && entity.length > 0 && entity.offset + entity.length <= draft.text.length && !!entity.custom_emoji_id);
         let usedCustomEmoji = false;
@@ -1134,7 +1134,7 @@ export class UserSession extends DurableObject<Env> {
         "• برای ایموجی دکمه در کانال، از ایموجی استاندارد استفاده می‌شود؛ آیکون ایموجی سفارشی تلگرام در دکمه‌های پست کانال توسط Bot API پشتیبانی نمی‌شود.",
         "• همه ابزارهای این بخش فقط در اختیار مالک بات هستند."
       ].join("\n");
-      await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: adminText, reply_markup: { inline_keyboard: [[{ text: "🧩 باز کردن ویرایشگر حرفه‌ای", callback_data: "editor:home" }]] } });
+      await this.sendInlineMessage(userId,adminText,[[{key:"admin_editor_open",text:"🧩 باز کردن ویرایشگر حرفه‌ای",callback_data:"editor:home"}]]);
       return;
     }
 
@@ -1163,7 +1163,7 @@ export class UserSession extends DurableObject<Env> {
         await telegram(this.env.BOT_TOKEN, "sendMessage", {
           chat_id: userId,
           text: "🧩 Emoji World Studio\nایموجی را طراحی کن؛ سپس گزینه ارسال فایل TGS به بات را بزن تا فایل اصلی جداگانه همین‌جا برایت ارسال شود.",
-          reply_markup: { inline_keyboard: [[{ text: "🎨 باز کردن Emoji World Studio", web_app: { url: parsed.toString() } }]] },
+          reply_markup: (await this.buildInlineKeyboard([[{key:"studio_open",text:"🎨 باز کردن Emoji World Studio",web_app:{url:parsed.toString()}}]])).primary,
         });
       } catch {
         await this.send(userId, "🔴 آدرس Studio معتبر نیست؛ فقط آدرس HTTPS قابل استفاده است.");
@@ -2026,7 +2026,7 @@ export class UserSession extends DurableObject<Env> {
       return;
     }
     if (!items.length) { await this.send(chatId, "در پک NewsEmoji ایموجی سفارشی پیدا نشد."); return; }
-    const rows: Array<Array<{ key: string; text: string; fallbackText: string; icon_custom_emoji_id: string; callback_data: string }>> = [];
+    const rows: Array<Array<{ key: string; text: string; fallbackText?: string; icon_custom_emoji_id?: string; callback_data: string }>> = [];
     for (let i = 0; i < items.length && i < 100; i += 2) {
       const row = items.slice(i, i + 2).map((item, offset) => {
         const index = i + offset;
