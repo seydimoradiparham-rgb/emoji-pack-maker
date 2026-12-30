@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env, Session, TelegramStickerSet, TelegramUpdate } from "./types.ts";
 import { TelegramApiError, telegram } from "./telegram.ts";
-import { analyzeTgsPayload, cleanCommand, isTgs, isValidUpdate, normalizeMenuLabel, parseStickerSelection, parseStickerSetName, safeTitle } from "./validation.ts";
+import { analyzeTgsPayload, cleanCommand, isTgs, isValidUpdate, normalizeMenuLabel, parseStickerSelection, parseStickerSetName, safeTitle, stripLeadingEmojiFallback } from "./validation.ts";
 import { AccessControl, OWNER_ID } from "./access.ts";
 
 export { AccessControl };
@@ -600,7 +600,7 @@ export class UserSession extends DurableObject<Env> {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
       const parts = text.slice(text.indexOf(" ") + 1).split("|").map((part) => part.trim());
       const [key, content, emojiId] = parts;
-      if (!key || !/^[a-z0-9_]{2,32}$/.test(key) || !content || content.length > 3500 || (emojiId && !/^\\d{5,30}$/.test(emojiId))) {
+      if (!key || !/^[a-z0-9_]{2,32}$/.test(key) || !content || content.length > 3500 || (emojiId && !/^\d{5,30}$/.test(emojiId))) {
         await this.send(userId, "فرمت یکپارچه: /editmessage welcome | متن پیام | CUSTOM_EMOJI_ID اختیاری");
         return;
       }
@@ -614,7 +614,7 @@ export class UserSession extends DurableObject<Env> {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
       const parts = text.slice(text.indexOf(" ") + 1).split("|").map((part) => part.trim());
       const [key, label, emojiId, style] = parts;
-      if (!key || !["newpack", "getpack", "mergepack", "getsticker", "analyzetgs", "mypacks", "stats", "status", "done", "cancel", "help"].includes(key) || !label || label.length > 64 || (emojiId && !/^\\d{5,30}$/.test(emojiId)) || (style && !["primary", "success", "danger"].includes(style))) {
+      if (!key || !["newpack", "getpack", "mergepack", "getsticker", "analyzetgs", "mypacks", "stats", "status", "done", "cancel", "help"].includes(key) || !label || label.length > 64 || (emojiId && !/^\d{5,30}$/.test(emojiId)) || (style && !["primary", "success", "danger"].includes(style))) {
         await this.send(userId, "فرمت یکپارچه: /editmenu menu_key | عنوان دکمه | CUSTOM_EMOJI_ID اختیاری | primary/success/danger اختیاری");
         return;
       }
@@ -1524,7 +1524,7 @@ export class UserSession extends DurableObject<Env> {
       // A custom emoji icon is rendered separately by Telegram. Remove a leading
       // Unicode fallback emoji so the same icon is not displayed twice.
       const label = iconId
-        ? configuredText.replace(/^[\\u{1F000}-\\u{1FAFF}\\u{2600}-\\u{27BF}\\u{1F1E6}-\\u{1F1FF}]\\uFE0F?\\s*/u, "")
+        ? stripLeadingEmojiFallback(configuredText)
         : configuredText;
       return {
         text: label,
