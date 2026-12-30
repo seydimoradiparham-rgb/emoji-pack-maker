@@ -460,6 +460,14 @@ export class UserSession extends DurableObject<Env> {
         await this.send(userId, field === "text" ? "متن جدید دکمه را بفرست. می‌توانی یک ایموجی سفارشی از پنل تلگرام داخل همان پیام بگذاری تا به‌عنوان آیکون جدا ذخیره شود." : "رنگ را بفرست: primary ، success ، danger یا none برای حذف رنگ.");
         return;
       }
+      if (action.startsWith("themepage:")) {
+        const [, target, key, pageText] = action.split(":");
+        const page = Number(pageText);
+        if ((target !== "menu" && target !== "inline") || !key || !Number.isInteger(page) || page < 0) { await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id,text:"صفحه نامعتبر است."}); return; }
+        await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id});
+        await this.sendNewsEmojiPicker(userId,target,key,page);
+        return;
+      }
       if (action.startsWith("theme:")) {
         const [, target, key, indexText] = action.split(":");
         if ((target !== "menu" && target !== "inline") || !key) { await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id, text: "گزینه نامعتبر است." }); return; }
@@ -2058,16 +2066,20 @@ export class UserSession extends DurableObject<Env> {
     return items;
   }
 
-  private async sendNewsEmojiPicker(chatId: number, target: "menu" | "inline", key: string): Promise<void> {
+  private async sendNewsEmojiPicker(chatId: number, target: "menu" | "inline", key: string, page = 0): Promise<void> {
     let items: Array<{ id: string; emoji: string }> = [];
     try { items = await this.getNewsEmojiItems(); } catch (error) {
       await this.send(chatId, "🔴 دریافت پک NewsEmoji از تلگرام ناموفق بود. " + (error instanceof Error ? error.message : "خطای نامشخص"));
       return;
     }
     if (!items.length) { await this.send(chatId, "در پک NewsEmoji ایموجی سفارشی پیدا نشد."); return; }
+    const pageSize = 20;
+    const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
+    const safePage = Math.min(page, pageCount - 1);
     const rows: Array<Array<{ key: string; text: string; fallbackText?: string; icon_custom_emoji_id?: string; callback_data: string }>> = [];
-    for (let i = 0; i < items.length && i < 100; i += 2) {
-      const row = items.slice(i, i + 2).map((item, offset) => {
+    const first = safePage * pageSize;
+    for (let i = first; i < Math.min(first + pageSize, items.length); i += 2) {
+      const row = items.slice(i, Math.min(i + 2, first + pageSize)).map((item, offset) => {
         const index = i + offset;
         return {
           key: "picker_" + target + "_" + key + "_" + index,
@@ -2080,8 +2092,14 @@ export class UserSession extends DurableObject<Env> {
       rows.push(row);
     }
     rows.push([{ key:"picker_remove_icon",text:"🧹 حذف آیکون",callback_data:"editor:theme:"+target+":"+key+":remove" }]);
+    if (pageCount > 1) {
+      rows.push([
+        ...(safePage > 0 ? [{key:"picker_previous",text:"⬅️ صفحه قبل",callback_data:"editor:themepage:"+target+":"+key+":"+(safePage-1)}] : []),
+        ...(safePage < pageCount - 1 ? [{key:"picker_next",text:"صفحه بعد ➡️",callback_data:"editor:themepage:"+target+":"+key+":"+(safePage+1)}] : []),
+      ]);
+    }
     rows.push([{ key: "picker_cancel", text: "↩️ بازگشت", callback_data: target === "menu" ? "editor:menus" : "editor:inline" }]);
-    await this.sendInlineMessage(chatId, "🎨 یک ایموجی از پک NewsEmoji انتخاب کن:", rows);
+    await this.sendInlineMessage(chatId, "🎨 پک NewsEmoji\nصفحه " + (safePage + 1) + " از " + pageCount + "\nایموجی موردنظر را انتخاب کن:", rows);
   }
 
   private async sendHomeMenu(chatId: number): Promise<void> {
