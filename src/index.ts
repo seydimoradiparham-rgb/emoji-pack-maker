@@ -663,7 +663,18 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/texts") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
-      await this.send(userId, "✍️ متن‌ها و ایموجی‌های قابل ویرایش در پنل /editor قرار دارند.\n\nاز /editor وارد شو، بخش پیام‌ها یا دکمه‌های منو را انتخاب کن و گزینه ویرایش را بزن.");
+      const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+      const response = await access.fetch("https://access.internal/config");
+      const data = await response.json() as { config?: Record<string, unknown> };
+      const config = data.config ?? {};
+      const messageKeys: Array<[string,string]> = [["welcome","خوش‌آمدگویی"],["ask_title","درخواست عنوان پک"],["invalid_title","عنوان نامعتبر"],["collecting","راهنمای دریافت فایل"],["idle_prompt","پیام حالت عادی"]];
+      const menuKeys: Array<[string,string]> = [["newpack","ساخت پک"],["getpack","دانلود پک"],["mergepack","ادغام پک"],["getsticker","دریافت TGS"],["analyzetgs","تحلیل TGS"],["convertpack","تبدیل پک"],["mypacks","پک‌های من"],["stats","آمار"],["status","وضعیت"],["done","پایان ساخت"],["cancel","لغو"],["help","راهنما"]];
+      const lines = ["✍️ فهرست موارد قابل ویرایش","","💬 پیام‌ها:"];
+      for (const [key,label] of messageKeys) lines.push("• " + label + " — " + (typeof config["text_" + key] === "string" ? "سفارشی" : "پیش‌فرض") + " (" + key + ")");
+      lines.push("", "⌨️ دکمه‌های منو:");
+      for (const [key,label] of menuKeys) lines.push("• " + label + " — " + (typeof config["menu_text_" + key] === "string" ? "سفارشی" : "پیش‌فرض") + " (" + key + ")");
+      lines.push("", "برای ویرایش متن و ایموجی با هم /editor را باز کن. دستورهای /editmessage و /editmenu نیز برای ویرایش سریع فعال‌اند.");
+      await this.send(userId, lines.join("\n"));
       return;
     }
 
