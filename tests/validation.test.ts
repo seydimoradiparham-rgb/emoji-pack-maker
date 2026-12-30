@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanCommand, isTgs, parseStickerSetName, parseStickerSelection, safeTitle } from "../src/validation.ts";
+import { cleanCommand, isTgs, parseStickerSetName, parseStickerSelection, safeTitle, stripLeadingEmojiFallback } from "../src/validation.ts";
 import type { TelegramMessage } from "../src/types.ts";
 
 const base: TelegramMessage = {
@@ -135,4 +135,10 @@ test("parseStickerSelection supports whole pack, one item, ranges and Persian di
   assert.deepEqual(parseStickerSelection("2-4", 5), [1, 2, 3]);
   assert.equal(parseStickerSelection("0", 5), null);
   assert.equal(parseStickerSelection("1-6", 5), null);
+});
+
+test("stripLeadingEmojiFallback removes one leading emoji but keeps the label", async () => {
+  const { stripLeadingEmojiFallback } = await import("../src/validation.ts");
+  assert.equal(stripLeadingEmojiFallback("🧩 ساخت پک ایموجی"), "ساخت پک ایموجی");
+  assert.equal(stripLeadingEmojiFallback("ساخت پک ایموجی"), "ساخت پک ایموجی");
 });
