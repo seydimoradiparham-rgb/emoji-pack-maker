@@ -146,6 +146,14 @@ test("stripMatchingEmojiFallback removes the selected Premium icon fallback exac
   assert.equal(stripMatchingEmojiFallback("📥 دانلود", "🧩"), "📥 دانلود");
 });
 
+test("stripLeadingEmojiFallback removes full flags, skin tones and joined emoji", async () => {
+  const { stripLeadingEmojiFallback } = await import("../src/validation.ts");
+  assert.equal(stripLeadingEmojiFallback("👍🏽 ادامه"), "ادامه");
+  assert.equal(stripLeadingEmojiFallback("🇨🇦 کشور"), "کشور");
+  assert.equal(stripLeadingEmojiFallback("👨‍👩‍👧‍👦 خانواده"), "خانواده");
+  assert.equal(stripLeadingEmojiFallback("🧩 ساخت"), "ساخت");
+});
+
 test("stripLeadingEmojiFallback removes one leading emoji but keeps the label", async () => {
   const { stripLeadingEmojiFallback } = await import("../src/validation.ts");
   assert.equal(stripLeadingEmojiFallback("🧩 ساخت پک ایموجی"), "ساخت پک ایموجی");
