@@ -12,11 +12,25 @@ A modular, serverless Telegram bot that collects animated **TGS** files and crea
 4. Send `/done`.
 5. The bot validates the upload list, creates the pack, adds the remaining items in resumable steps, and returns the `t.me/addemoji/` link.
 
-Commands: `/start`, `/studio`, `/newpack`, `/done`, `/status`, and `/cancel`. Owner commands: `/admin`, `/allow`, `/deny`, `/users`, `/settext`, `/texts`, `/setemoji`, `/choosechannel`, `/channel`, `/post`, `/button`, `/draft`, `/preview`, `/clearbuttons`, and `/publish`. Each draft supports up to 8 URL buttons.
+Commands: `/start`, `/studio`, `/newpack`, `/getpack`, `/mergepack`, `/done`, `/status`, and `/cancel`. Owner commands: `/admin`, `/allow`, `/deny`, `/users`, `/settext`, `/texts`, `/setemoji`, `/choosechannel`, `/channel`, `/post`, `/button`, `/draft`, `/preview`, `/clearbuttons`, and `/publish`. Each draft supports up to 8 URL buttons.
 
-Owner controls include `/texts` to list editable message keys and `/settext key|message` to customize `welcome`, `ask_title`, `invalid_title`, `collecting`, and `idle_prompt`. `/setemoji key|CUSTOM_EMOJI_ID` stores premium custom emoji IDs for supported message/menu locations.\n\nFor channel publishing, make the bot an administrator with post permission, then use `/choosechannel` and pick the channel from Telegram’s native selector. You can also use `/channel @username` or a numeric channel ID. Draft a text post with `/post`, add URL buttons with `/button`, check `/preview`, and publish with `/publish`.\n\nThe bot creates the set with the first valid TGS file, then adds the remaining files one at a time with `addStickerToSet`. This avoids losing an entire initial batch if one file is invalid. Telegram currently allows up to 200 stickers in a custom emoji set. See the [official Bot API documentation](https://core.telegram.org/bots/api#stickers).
+Owner controls include `/texts` to list editable message keys and `/settext key|message` to customize `welcome`, `ask_title`, `invalid_title`, `collecting`, and `idle_prompt`. `/setemoji key|CUSTOM_EMOJI_ID` stores premium custom emoji IDs for supported message/menu locations.
 
-## Emoji World Studio delivery\n\nSet the optional Worker variable `STUDIO_URL` to the HTTPS URL of the hosted Mini App. Users can open it with `/studio`. The Studio uploads a single `.tgs` file as `multipart/form-data` to `POST /api/studio/send-tgs`, with `initData` and `file` fields. The Worker validates Telegram Web App `initData`, checks the bot access list, accepts gzip-based TGS payloads up to 64 KiB, and sends the exact original bytes to the user's private chat with `sendDocument`. Files are sent individually, never ZIPped. The user can then start `/newpack`, send the received TGS files, and finish with `/done`.\n\n## Architecture
+For channel publishing, make the bot an administrator with post permission, then use `/choosechannel` and pick the channel from Telegram’s native selector. You can also use `/channel @username` or a numeric channel ID. Draft a text post with `/post`, add URL buttons with `/button`, check `/preview`, and publish with `/publish`.
+
+The bot creates the set with the first valid TGS file, then adds the remaining files one at a time with `addStickerToSet`. This avoids losing an entire initial batch if one file is invalid. Telegram currently allows up to 200 stickers in a custom emoji set. See the [official Bot API documentation](https://core.telegram.org/bots/api#stickers).
+
+## TGS download and pack extraction
+
+- Send an animated TGS sticker to the bot while no pack is being collected to receive its original TGS bytes as a standalone document.
+- Use `/getpack https://t.me/addemoji/PackName` to extract animated TGS files from a public sticker/emoji set. Each file is downloaded from Telegram and sent separately; the job is resumable and can be checked with `/status` or stopped with `/cancel`.
+- Start `/newpack`, enter a title, then use `/mergepack https://t.me/addemoji/PackName` to add the source pack's animated TGS items into the destination pack. Duplicates are skipped and the 200-item Telegram limit is enforced. Finish with `/done`.
+
+## Emoji World Studio delivery
+
+Set the optional Worker variable `STUDIO_URL` to the HTTPS URL of the hosted Mini App. Users can open it with `/studio`. The Studio uploads a single `.tgs` file as `multipart/form-data` to `POST /api/studio/send-tgs`, with `initData` and `file` fields. The Worker validates Telegram Web App `initData`, checks the bot access list, accepts gzip-based TGS payloads up to 64 KiB, and sends the exact original bytes to the user's private chat with `sendDocument`. Files are sent individually, never ZIPped. The user can then start `/newpack`, send the received TGS files, and finish with `/done`.
+
+## Architecture
 
 - **Cloudflare Worker:** receives Telegram webhook updates.
 - **Durable Object (SQLite-backed):** stores each user's upload session and resumes pack creation with alarms.
