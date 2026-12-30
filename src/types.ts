@@ -23,6 +23,7 @@ export type TelegramSticker = {
   file_size?: number;
   emoji?: string;
 };
+export type TelegramStickerSet = { name: string; title: string; stickers: TelegramSticker[] };
 export type TelegramMessage = {
   message_id: number;
   from?: TelegramUser;
