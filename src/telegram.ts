@@ -46,6 +46,42 @@ async function getThemeEmojiItems(token: string): Promise<ThemeEmoji[]> {
   return themeLoading;
 }
 
+const semanticEmojiHints: Array<{ words: string[]; emoji: string[] }> = [
+  { words: ["ساخت", "ایجاد", "new", "create"], emoji: ["🧩", "✨", "➕"] },
+  { words: ["دانلود", "دریافت", "download", "get"], emoji: ["📥", "⬇️", "📦"] },
+  { words: ["پک", "مجموعه", "pack", "collection"], emoji: ["🗂", "📦", "🧩"] },
+  { words: ["ادغام", "ترکیب", "merge", "combine"], emoji: ["🔗", "🔀"] },
+  { words: ["تبدیل", "convert"], emoji: ["🎭", "🔄"] },
+  { words: ["تحلیل", "بررسی", "analyze", "check"], emoji: ["🔎", "📊"] },
+  { words: ["آمار", "stats"], emoji: ["📊", "📈"] },
+  { words: ["وضعیت", "پیشرفت", "status", "progress"], emoji: ["📈", "⏳"] },
+  { words: ["پایان", "تکمیل", "done", "finish"], emoji: ["✅", "🏁"] },
+  { words: ["لغو", "حذف", "cancel", "remove", "delete"], emoji: ["❌", "🗑"] },
+  { words: ["راهنما", "آموزش", "help", "tutorial"], emoji: ["❔", "📚"] },
+  { words: ["بازگشت", "قبلی", "back", "previous"], emoji: ["↩️", "⬅️"] },
+  { words: ["بعدی", "next"], emoji: ["➡️", "⏭"] },
+  { words: ["مدیر", "ادمین", "admin"], emoji: ["🛡", "👑"] },
+  { words: ["کاربر", "users"], emoji: ["👥", "👤"] },
+  { words: ["تنظیم", "ویرایش", "edit", "setting"], emoji: ["⚙️", "✏️"] },
+  { words: ["پست", "انتشار", "کانال", "publish", "post", "channel"], emoji: ["📣", "📢"] },
+  { words: ["ایموجی", "emoji"], emoji: ["😀", "✨"] },
+  { words: ["استیکر", "sticker"], emoji: ["🎞", "🧸"] },
+  { words: ["فایل", "file"], emoji: ["📄", "📁"] },
+  { words: ["تأیید", "تایید", "approve", "confirm"], emoji: ["✅", "☑️"] },
+  { words: ["خطا", "ناموفق", "error", "failed"], emoji: ["⚠️", "❗"] },
+];
+function semanticThemeMatch(label: string, items: ThemeEmoji[]): ThemeEmoji | undefined {
+  const normalized = label.toLocaleLowerCase();
+  for (const hint of semanticEmojiHints) {
+    if (!hint.words.some((word) => normalized.includes(word))) continue;
+    for (const glyph of hint.emoji) {
+      const match = items.find((item) => item.emoji === glyph);
+      if (match) return match;
+    }
+  }
+  return undefined;
+}
+
 function decorateMessagePayload(payload: Record<string, unknown>, items: ThemeEmoji[]): Record<string, unknown> {
   if (!items.length) return payload;
   const next: Record<string, unknown> = { ...payload };
@@ -85,7 +121,7 @@ function decorateMessagePayload(payload: Record<string, unknown>, items: ThemeEm
         if (typeof label !== "string") return button;
         // A button icon is rendered separately by Telegram. Remove the same
         // leading Unicode glyph from its text to avoid showing it twice.
-        const match = items.find((item) => label.startsWith(item.emoji));
+        const match = items.find((item) => label.startsWith(item.emoji)) ?? semanticThemeMatch(label, items);
         const updatedButton: Record<string, unknown> = { ...value };
         if (field === "inline_keyboard" && !updatedButton.style) {
           updatedButton.style = "primary";
