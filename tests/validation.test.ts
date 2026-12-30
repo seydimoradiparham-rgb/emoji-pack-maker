@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanCommand, isTgs, parseStickerSetName, parseStickerSelection, safeTitle, stripLeadingEmojiFallback } from "../src/validation.ts";
+import { cleanCommand, isAnimatedTgsSticker, isTgs, parseStickerSetName, parseStickerSelection, safeTitle, stripLeadingEmojiFallback } from "../src/validation.ts";
 import type { TelegramMessage } from "../src/types.ts";
 
 const base: TelegramMessage = {
@@ -151,4 +151,13 @@ test("isHtmlDocument accepts HTML and rejects wrong extensions or invalid conten
   assert.equal(isHtmlDocument("studio.html", "plain text"), false);
   assert.equal(isHtmlDocument("studio.html", " ".repeat(20)), false);
   assert.equal(isHtmlDocument("studio.html", "x".repeat(512 * 1024 + 1)), false);
+});
+
+
+test("isAnimatedTgsSticker supports current Telegram format and legacy flags", () => {
+  assert.equal(isAnimatedTgsSticker({ format: "animated" }), true);
+  assert.equal(isAnimatedTgsSticker({ format: "static", is_animated: true }), false);
+  assert.equal(isAnimatedTgsSticker({ format: "video", is_video: true }), false);
+  assert.equal(isAnimatedTgsSticker({ is_animated: true, is_video: false }), true);
+  assert.equal(isAnimatedTgsSticker({ is_animated: false, is_video: false }), false);
 });
