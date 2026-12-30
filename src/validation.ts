@@ -139,3 +139,8 @@ export async function analyzeTgsPayload(bytes: Uint8Array): Promise<TgsAnalysis>
     version: typeof data.v === "string" ? data.v : "نامشخص",
   };
 }
+
+/** Normalize Persian reply-keyboard labels without Unicode property escapes. */
+export function normalizeMenuLabel(value: string): string {
+  return value.normalize("NFKC").toLocaleLowerCase("fa").replace(/[^a-z0-9\u0600-\u06FF]/gi, "");
+}
