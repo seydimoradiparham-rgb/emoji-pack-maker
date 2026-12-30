@@ -389,7 +389,7 @@ export class UserSession extends DurableObject<Env> {
           ["editor_pick_messages","📄 انتخاب پیام"],["editor_pick_menus","🧩 انتخاب دکمه"],["editor_pick_messages_welcome","👋 خوش‌آمدگویی"],["editor_pick_messages_ask_title","🏷 درخواست نام پک"],["editor_pick_messages_invalid_title","⚠️ عنوان نامعتبر"],["editor_pick_messages_collecting","📥 راهنمای دریافت فایل"],["editor_pick_messages_idle_prompt","💡 پیام حالت عادی"],["editor_pick_menus_newpack","🧩 ساخت پک"],["editor_pick_menus_getpack","📥 دانلود پک"],["editor_pick_menus_mergepack","🔗 ادغام پک"],["editor_pick_menus_getsticker","🎞 دریافت TGS"],["editor_pick_menus_analyzetgs","🔎 تحلیل TGS"],["editor_pick_menus_convertpack","🎭 تبدیل به استیکر"],["editor_pick_menus_mypacks","🗂 پک‌های من"],["editor_pick_menus_stats","📊 آمار"],["editor_pick_menus_status","📈 وضعیت"],["editor_pick_menus_done","✅ پایان ساخت"],["editor_pick_menus_cancel","❌ لغو"],["editor_pick_menus_help","❔ راهنما"],["editor_pick_post_post","📝 متن پست"],["editor_edit_text","✏️ ویرایش متن"],["editor_choose_pack_emoji","🎨 انتخاب ایموجی از پک"],["editor_button_color","🌈 رنگ دکمه"],["editor_back","↩️ بازگشت"],
           ["admin_add","➕ افزودن مدیر"],["admin_remove","➖ حذف مدیر"],["admin_home","↩️ منوی اصلی"],
           ["post_color_none","بدون رنگ"],["post_color_primary","آبی"],["post_color_success","سبز"],["post_color_danger","قرمز"],["post_add_button","➕ افزودن دکمه دیگر"],["post_done","✅ پایان و ذخیره"],["inline_color_none","بدون رنگ"],["inline_color_primary","آبی"],["inline_color_success","سبز"],["inline_color_danger","قرمز"],["menu_color_none","بدون رنگ"],["menu_color_primary","آبی"],["menu_color_success","سبز"],["menu_color_danger","قرمز"],
-          ["studio_open","🎨 باز کردن Emoji World Studio"],["admin_editor_open","🧩 باز کردن ویرایشگر حرفه‌ای"]
+          ["studio_open","🎨 باز کردن Emoji World Studio"],["admin_editor_open","🧩 باز کردن ویرایشگر حرفه‌ای"],["editor_inline_back","↩️ بازگشت از ویرایشگر Inline"],["picker_remove_icon","🧹 حذف آیکون"],["picker_cancel","↩️ بازگشت از انتخاب ایموجی"],["picker_previous","⬅️ صفحه قبل"],["picker_next","صفحه بعد ➡️"],["post_draft_button_0","دکمه پست ۱"],["post_draft_button_1","دکمه پست ۲"],["post_draft_button_2","دکمه پست ۳"],["post_draft_button_3","دکمه پست ۴"],["post_draft_button_4","دکمه پست ۵"],["post_draft_button_5","دکمه پست ۶"],["post_draft_button_6","دکمه پست ۷"],["post_draft_button_7","دکمه پست ۸"]
         ];
         const rows = catalog.map(([key,label]) => [{ key: "inline_catalog_" + key, text: label, callback_data: "editor:inpick:" + key }]);
         rows.push([{ key: "editor_inline_back", text: "↩️ بازگشت", callback_data: "editor:home" }]);
@@ -778,13 +778,10 @@ export class UserSession extends DurableObject<Env> {
       const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
       const response = await access.fetch("https://access.internal/admins");
       const result = await response.json() as { admins: number[] };
-      await telegram(this.env.BOT_TOKEN, "sendMessage", {
-        chat_id: userId,
-        text: result.admins.length
-          ? "🛡 مدیران Emoji World\\n\\n" + result.admins.map((id) => "• " + id).join("\\n")
-          : "هنوز مدیری اضافه نشده است.",
-        reply_markup: (await this.buildInlineKeyboard([[{key:"admin_add",text:"➕ افزودن مدیر",callback_data:"adminflow:add"},{key:"admin_remove",text:"➖ حذف مدیر",callback_data:"adminflow:remove"}],[{key:"admin_home",text:"↩️ منوی اصلی",callback_data:"editor:home"}]])).primary,
-      });
+      const adminsText = result.admins.length
+        ? "🛡 مدیران Emoji World\n\n" + result.admins.map((id) => "• " + id).join("\n")
+        : "هنوز مدیری اضافه نشده است.";
+      await this.sendInlineMessage(userId,adminsText,[[{key:"admin_add",text:"➕ افزودن مدیر",callback_data:"adminflow:add"},{key:"admin_remove",text:"➖ حذف مدیر",callback_data:"adminflow:remove"}],[{key:"admin_home",text:"↩️ منوی اصلی",callback_data:"editor:home"}]]);
       return;
     }
 
@@ -1207,11 +1204,7 @@ export class UserSession extends DurableObject<Env> {
       try {
         const parsed = new URL(studioUrl);
         if (parsed.protocol !== "https:") throw new Error("Studio URL must use HTTPS");
-        await telegram(this.env.BOT_TOKEN, "sendMessage", {
-          chat_id: userId,
-          text: "🧩 Emoji World Studio\nایموجی را طراحی کن؛ سپس گزینه ارسال فایل TGS به بات را بزن تا فایل اصلی جداگانه همین‌جا برایت ارسال شود.",
-          reply_markup: (await this.buildInlineKeyboard([[{key:"studio_open",text:"🎨 باز کردن Emoji World Studio",web_app:{url:parsed.toString()}}]])).primary,
-        });
+        await this.sendInlineMessage(userId,"🧩 Emoji World Studio\nایموجی را طراحی کن؛ سپس گزینه ارسال فایل TGS به بات را بزن تا فایل اصلی جداگانه همین‌جا برایت ارسال شود.",[[{key:"studio_open",text:"🎨 باز کردن Emoji World Studio",web_app:{url:parsed.toString()}}]]);
       } catch {
         await this.send(userId, "🔴 آدرس Studio معتبر نیست؛ فقط آدرس HTTPS قابل استفاده است.");
       }
