@@ -304,6 +304,7 @@ export class UserSession extends DurableObject<Env> {
         const owner = await this.storage.get<number>("ownerId");
         await this.storage.put("session", { state: "idle" } satisfies Session);
         await this.storage.deleteAlarm();
+        await this.storage.delete("pendingStickerBatches");
         if (owner) {
           await this.send(owner,
             "تلگرام هیچ‌کدام از فایل‌ها رو برای ساخت پک قبول نکرد. فایل‌های TGS رو بررسی کن و دوباره تلاش کن.");
@@ -918,6 +919,8 @@ export class UserSession extends DurableObject<Env> {
         "🧩 ویرایشگر حرفه‌ای",
         "/editor — بازکردن پنل تعاملی و انتخاب بخش موردنظر:",
         "/setstudiohtml — جایگزینی فایل HTML مینی‌اپ مدیران",
+        "/tosticker — تبدیل یک ایموجی سفارشی متحرک به استیکر معمولی؛ ایموجی را در همان پیام قرار بده.",
+        "/convertpack — تبدیل یک پک ایموجی سفارشی به پک یا پک‌های استیکر معمولی.",
         "• پیام‌های بات: متن و ایموجی‌های سفارشی",
         "• دکمه‌های منوی اصلی: عنوان، ایموجی و رنگ",
         "• پیش‌نویس کانال: ویرایش متن و دکمه‌ها",
@@ -1721,11 +1724,11 @@ export class UserSession extends DurableObject<Env> {
     };
     const buttons: MenuButton[][] = [
       [menuButton("🧩 ساخت پک ایموجی", "newpack", "success"), menuButton("📥 دانلود پک", "getpack", "primary")],
-      [menuButton("🔗 ادغام پک منبع", "mergepack", "primary"), menuButton("🎭 تبدیل پک به استیکر", "convertpack", "primary")],
-      [menuButton("🔎 تحلیل فایل TGS", "analyzetgs", "primary"), menuButton("🗂 پک‌های من", "mypacks", "primary")],
-      [menuButton("📊 آمار من", "stats", "primary"), menuButton("📈 وضعیت عملیات", "status", "primary")],
-      [menuButton("✅ پایان ساخت پک", "done", "success"), menuButton("❌ لغو عملیات", "cancel", "danger")],
-      [menuButton("❔ راهنما", "help", "primary")],
+      [menuButton("🔗 ادغام پک منبع", "mergepack", "primary"), menuButton("🎞 دریافت فایل TGS", "getsticker", "primary")],
+      [menuButton("🎭 تبدیل پک به استیکر", "convertpack", "primary"), menuButton("🔎 تحلیل فایل TGS", "analyzetgs", "primary")],
+      [menuButton("🗂 پک‌های من", "mypacks", "primary"), menuButton("📊 آمار من", "stats", "primary")],
+      [menuButton("📈 وضعیت عملیات", "status", "primary"), menuButton("✅ پایان ساخت پک", "done", "success")],
+      [menuButton("❌ لغو عملیات", "cancel", "danger"), menuButton("❔ راهنما", "help", "primary")],
     ];
     const keyboard = buttons.map(row => row.map(({ text, style, icon_custom_emoji_id }) => ({
       text, style, ...(icon_custom_emoji_id ? { icon_custom_emoji_id } : {}),
