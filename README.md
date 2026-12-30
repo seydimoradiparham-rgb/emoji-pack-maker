@@ -12,7 +12,7 @@ A modular, serverless Telegram bot that collects animated **TGS** files and crea
 4. Send `/done`.
 5. The bot validates the upload list, creates the pack, adds the remaining items in resumable steps, and returns the `t.me/addemoji/` link.
 
-Commands: `/start`, `/studio`, `/newpack`, `/getpack`, `/mergepack`, `/mypacks`, `/stats`, `/done`, `/status`, and `/cancel`. Owner commands: `/admin`, `/allow`, `/deny`, `/users`, `/settext`, `/texts`, `/setemoji`, `/choosechannel`, `/channel`, `/post`, `/button`, `/draft`, `/preview`, `/clearbuttons`, and `/publish`. Each draft supports up to 8 URL buttons.
+The button menu includes: create an emoji pack, download a pack as individual TGS files, merge a source pack into the pack being built, receive a TGS file from an animated sticker, inspect personal pack history and stats, check operation status, finish a pack, cancel, and open help. Owner commands: `/admin`, `/allow`, `/deny`, `/users`, `/settext`, `/texts`, `/setemoji`, `/choosechannel`, `/channel`, `/post`, `/button`, `/draft`, `/preview`, `/clearbuttons`, and `/publish`. Each draft supports up to 8 URL buttons.
 
 Owner controls include `/texts` to list editable message keys and `/settext key|message` to customize `welcome`, `ask_title`, `invalid_title`, `collecting`, and `idle_prompt`. `/setemoji key|CUSTOM_EMOJI_ID` stores premium custom emoji IDs for supported message/menu locations.
 
@@ -22,7 +22,7 @@ The bot creates the set with the first valid TGS file, then adds the remaining f
 
 ## TGS download and pack extraction
 
-- Send an animated TGS sticker to the bot while no pack is being collected to receive its original TGS bytes as a standalone document.
+- Send an animated TGS sticker to the bot while no pack is being collected to receive its original TGS bytes as a standalone document.\n- Send a `.tgs` document while idle to receive a technical report with dimensions, frame rate, frame count, duration, layers, assets, and Lottie version. Expanded JSON is capped at 1 MiB.
 - Use `/getpack https://t.me/addemoji/PackName` to extract animated TGS files from a public sticker/emoji set. Each file is downloaded from Telegram and sent separately; the job is resumable and can be checked with `/status` or stopped with `/cancel`.
 - Start `/newpack`, enter a title, then use `/mergepack https://t.me/addemoji/PackName` to add the source pack's animated TGS items into the destination pack. Duplicates are skipped and the 200-item Telegram limit is enforced. Finish with `/done`.
 - `/mypacks` lists the latest 10 packs created by the user; `/stats` reports their saved pack count and total sticker count. The history is stored in that user's Durable Object.
@@ -68,7 +68,7 @@ For CLI deployment, secrets can be set with `npx wrangler secret put BOT_TOKEN` 
 
 ## Important implementation notes
 
-- The bot only accepts private-chat uploads.
+- The webhook rejects non-private chats. Only users explicitly added to the access list (plus the owner) can use the bot.
 - Document uploads must have a `.tgs` filename; animated TGS stickers sent as stickers are also accepted.
 - Duplicate files are ignored using Telegram's `file_unique_id`.
 - Files larger than 64 KiB are rejected before pack creation.
