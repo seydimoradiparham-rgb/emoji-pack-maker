@@ -1194,7 +1194,24 @@ export class UserSession extends DurableObject<Env> {
         } catch(error) { await this.send(userId,"🔴 تحلیل فایل TGS ناموفق بود.\n"+(error instanceof Error?error.message:"خطای نامشخص")); }
         return;
       }
-      if (await this.storage.get<boolean>("awaitingStickerDownload")) { await this.storage.delete("awaitingStickerDownload"); await this.send(userId,"برای دریافت فایل مستقل، استیکر متحرک را بفرست؛ فایل TGS آن جداگانه ارسال می‌شود."); }
+      if (await this.storage.get<boolean>("awaitingStickerDownload")) {
+        await this.storage.delete("awaitingStickerDownload");
+        try {
+          const file = await telegram<{file_path?:string}>(this.env.BOT_TOKEN,"getFile",{file_id:incoming.fileId});
+          if (!file.file_path) throw new Error("مسیر فایل از تلگرام دریافت نشد.");
+          const response = await fetch(`https://api.telegram.org/file/bot${this.env.BOT_TOKEN}/${file.file_path}`);
+          if (!response.ok) throw new Error("دانلود فایل از تلگرام ناموفق بود.");
+          const bytes = await response.arrayBuffer();
+          if (bytes.byteLength < 3 || bytes.byteLength > 64 * 1024) throw new Error("اندازه فایل خارج از محدوده TGS است.");
+          const header = new Uint8Array(bytes.slice(0,2));
+          if (header[0] !== 0x1f || header[1] !== 0x8b) throw new Error("فایل دریافتی TGS معتبر نیست.");
+          const form = new FormData(); form.set("chat_id",String(userId)); form.set("document",new File([bytes],"emoji.tgs",{type:"application/x-tgsticker"}));
+          const sent = await fetch(`https://api.telegram.org/bot${this.env.BOT_TOKEN}/sendDocument`,{method:"POST",body:form});
+          const result = await sent.json() as {ok?:boolean;description?:string};
+          if (!sent.ok || !result.ok) throw new Error(result.description ?? "ارسال فایل ناموفق بود.");
+        } catch(error) { await this.send(userId,"🔴 دریافت فایل TGS ناموفق بود.\\n"+(error instanceof Error?error.message:"خطای نامشخص")); }
+        return;
+      }
       await this.storage.put("pendingTgsFiles",[{fileId:incoming.fileId,uniqueId:incoming.uniqueId,emoji:incoming.emoji,fileName:incoming.fileName}]);
       await this.storage.put("session",{state:"awaiting_title"} satisfies Session);
       await this.sendConfigured(userId,"ask_title","فایل TGS دریافت شد ✅\nاسم پک را بفرست تا این فایل و فایل‌های بعدی را داخل همان پک قرار بدهم.");
