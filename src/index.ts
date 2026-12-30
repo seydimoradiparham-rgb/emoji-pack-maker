@@ -148,8 +148,9 @@ document.getElementById('f').addEventListener('submit',async e=>{e.preventDefaul
         const access = env.ACCESS.get(env.ACCESS.idFromName("global"));
         await access.fetch("https://access.internal/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorId: OWNER_ID, patch: { worker_origin: url.origin } }) });
         return Response.json({ ok: true });
-      } catch {
-        return Response.json({ ok: false, error: "Telegram webhook setup failed. Check the bot token and try again." }, { status: 502 });
+      } catch (error) {
+        const detail = error instanceof Error ? error.message.slice(0, 240) : "Unknown Telegram API error";
+        return Response.json({ ok: false, error: "Telegram webhook setup failed: " + detail }, { status: 502 });
       }
     }
 
