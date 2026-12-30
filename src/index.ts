@@ -386,9 +386,9 @@ export class UserSession extends DurableObject<Env> {
       if (action === "inline") {
         const catalog: Array<[string,string]> = [
           ["editor_home_messages","💬 پیام‌ها"],["editor_home_menus","⌨️ کیبورد معمولی"],["editor_home_inline","🔘 دکمه‌های Inline"],["editor_home_post","📣 پیش‌نویس پست"],
-          ["editor_pick_messages","📄 انتخاب پیام"],["editor_pick_menus","🧩 انتخاب دکمه"],["editor_edit_text","✏️ ویرایش متن"],["editor_choose_pack_emoji","🎨 انتخاب ایموجی از پک"],["editor_button_color","🌈 رنگ دکمه"],
+          ["editor_pick_messages","📄 انتخاب پیام"],["editor_pick_menus","🧩 انتخاب دکمه"],["editor_pick_messages_welcome","👋 خوش‌آمدگویی"],["editor_pick_messages_ask_title","🏷 درخواست نام پک"],["editor_pick_messages_invalid_title","⚠️ عنوان نامعتبر"],["editor_pick_messages_collecting","📥 راهنمای دریافت فایل"],["editor_pick_messages_idle_prompt","💡 پیام حالت عادی"],["editor_pick_menus_newpack","🧩 ساخت پک"],["editor_pick_menus_getpack","📥 دانلود پک"],["editor_pick_menus_mergepack","🔗 ادغام پک"],["editor_pick_menus_getsticker","🎞 دریافت TGS"],["editor_pick_menus_analyzetgs","🔎 تحلیل TGS"],["editor_pick_menus_convertpack","🎭 تبدیل به استیکر"],["editor_pick_menus_mypacks","🗂 پک‌های من"],["editor_pick_menus_stats","📊 آمار"],["editor_pick_menus_status","📈 وضعیت"],["editor_pick_menus_done","✅ پایان ساخت"],["editor_pick_menus_cancel","❌ لغو"],["editor_pick_menus_help","❔ راهنما"],["editor_pick_post_post","📝 متن پست"],["editor_edit_text","✏️ ویرایش متن"],["editor_choose_pack_emoji","🎨 انتخاب ایموجی از پک"],["editor_button_color","🌈 رنگ دکمه"],["editor_back","↩️ بازگشت"],
           ["admin_add","➕ افزودن مدیر"],["admin_remove","➖ حذف مدیر"],["admin_home","↩️ منوی اصلی"],
-          ["post_color_none","بدون رنگ"],["post_color_primary","آبی"],["post_color_success","سبز"],["post_color_danger","قرمز"],["post_add_button","➕ افزودن دکمه دیگر"],["post_done","✅ پایان و ذخیره"],
+          ["post_color_none","بدون رنگ"],["post_color_primary","آبی"],["post_color_success","سبز"],["post_color_danger","قرمز"],["post_add_button","➕ افزودن دکمه دیگر"],["post_done","✅ پایان و ذخیره"],["inline_color_none","بدون رنگ"],["inline_color_primary","آبی"],["inline_color_success","سبز"],["inline_color_danger","قرمز"],["menu_color_none","بدون رنگ"],["menu_color_primary","آبی"],["menu_color_success","سبز"],["menu_color_danger","قرمز"],
           ["studio_open","🎨 باز کردن Emoji World Studio"],["admin_editor_open","🧩 باز کردن ویرایشگر حرفه‌ای"]
         ];
         const rows = catalog.map(([key,label]) => [{ key: "inline_catalog_" + key, text: label, callback_data: "editor:inpick:" + key }]);
@@ -403,7 +403,8 @@ export class UserSession extends DurableObject<Env> {
         const response = await access.fetch("https://access.internal/config");
         const data = await response.json() as { config?: Record<string, unknown> };
         const config = data.config ?? {};
-        const current = typeof config["inline_text_" + key] === "string" && config["inline_text_" + key] ? String(config["inline_text_" + key]) : "متن پیش‌فرض کد";
+        const defaultInlineLabels: Record<string,string> = {editor_home_messages:"💬 پیام‌ها",editor_home_menus:"⌨️ کیبورد معمولی",editor_home_inline:"🔘 دکمه‌های Inline",editor_home_post:"📣 پیش‌نویس پست",editor_pick_messages:"📄 انتخاب پیام",editor_pick_menus:"🧩 انتخاب دکمه",editor_edit_text:"✏️ ویرایش متن",editor_choose_pack_emoji:"🎨 انتخاب ایموجی از پک",editor_button_color:"🌈 رنگ دکمه",admin_add:"➕ افزودن مدیر",admin_remove:"➖ حذف مدیر",admin_home:"↩️ منوی اصلی",post_color_none:"بدون رنگ",post_color_primary:"آبی",post_color_success:"سبز",post_color_danger:"قرمز",post_add_button:"➕ افزودن دکمه دیگر",post_done:"✅ پایان و ذخیره",studio_open:"🎨 باز کردن Emoji World Studio",admin_editor_open:"🧩 باز کردن ویرایشگر حرفه‌ای"};
+        const current = typeof config["inline_text_" + key] === "string" && config["inline_text_" + key] ? String(config["inline_text_" + key]) : (defaultInlineLabels[key] ?? "متن پیش‌فرض کد");
         const icon = typeof config["inline_emoji_" + key] === "string" && config["inline_emoji_" + key] ? "تنظیم شده" : "ندارد";
         const style = typeof config["inline_style_" + key] === "string" && config["inline_style_" + key] ? String(config["inline_style_" + key]) : "پیش‌فرض";
         await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id });
@@ -467,16 +468,16 @@ export class UserSession extends DurableObject<Env> {
           await this.sendNewsEmojiPicker(userId, target, key);
           return;
         }
-        const index = Number(indexText);
-        const items = await this.getNewsEmojiItems().catch(() => []);
-        const selected = Number.isInteger(index) && index >= 0 ? items[index] : undefined;
-        if (!selected) { await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id, text: "این ایموجی در پک پیدا نشد." }); return; }
         const prefix = target === "menu" ? "emoji_menu_" : "inline_emoji_";
         const fallbackPrefix = target === "menu" ? "emoji_menu_fallback_" : "inline_emoji_fallback_";
+        const items = indexText === "remove" ? [] : await this.getNewsEmojiItems().catch(() => []);
+        const selected = indexText === "remove" ? undefined : items[Number(indexText)];
+        if (indexText !== "remove" && !selected) { await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id, text: "این ایموجی در پک پیدا نشد." }); return; }
+        const patch = indexText === "remove" ? { [prefix + key]: "", [fallbackPrefix + key]: "" } : { [prefix + key]: selected!.id, [fallbackPrefix + key]: selected!.emoji };
         const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
-        const saved = await access.fetch("https://access.internal/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorId: OWNER_ID, patch: { [prefix + key]: selected.id, [fallbackPrefix + key]: selected.emoji } }) });
-        await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id, text: saved.ok ? "آیکون از NewsEmoji ذخیره شد." : "ذخیره‌سازی ناموفق بود." });
-        await this.send(userId, saved.ok ? "🟢 ایموجی انتخاب‌شده از پک NewsEmoji برای «" + key + "» ذخیره شد." : "🔴 ایموجی ذخیره نشد.");
+        const saved = await access.fetch("https://access.internal/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorId: OWNER_ID, patch }) });
+        await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id, text: saved.ok ? "آیکون ذخیره شد." : "ذخیره‌سازی ناموفق بود." });
+        await this.send(userId, saved.ok ? (indexText === "remove" ? "🟢 آیکون دکمه «" + key + "» حذف شد." : "🟢 ایموجی انتخاب‌شده از پک NewsEmoji برای «" + key + "» ذخیره شد.") : "🔴 ایموجی ذخیره نشد.");
         return;
       }
       if (action === "home") {
@@ -720,8 +721,10 @@ export class UserSession extends DurableObject<Env> {
           let label = rawText;
           for (const entity of [...customEntities].sort((a,b) => b.offset - a.offset)) label = label.slice(0, entity.offset) + label.slice(entity.offset + entity.length);
           patch["inline_text_" + key] = label.trim().slice(0,64);
-          patch["inline_emoji_" + key] = customEntities[0]?.custom_emoji_id ?? "";
-          patch["inline_emoji_fallback_" + key] = customEntities[0] ? rawText.slice(customEntities[0].offset, customEntities[0].offset + customEntities[0].length) : "";
+          if (customEntities[0]) {
+            patch["inline_emoji_" + key] = customEntities[0].custom_emoji_id;
+            patch["inline_emoji_fallback_" + key] = rawText.slice(customEntities[0].offset, customEntities[0].offset + customEntities[0].length);
+          }
         }
         if (editorState.field === "inline_style") {
           const selectedStyle = rawText.trim();
@@ -737,7 +740,7 @@ export class UserSession extends DurableObject<Env> {
           }
           menuLabel = menuLabel.trim();
           patch["menu_text_"+key] = menuLabel.slice(0,64);
-          patch["emoji_menu_"+key] = customEntities[0]?.custom_emoji_id ?? ""; patch["emoji_menu_fallback_"+key] = customEntities[0] ? rawText.slice(customEntities[0].offset, customEntities[0].offset + customEntities[0].length) : "";
+          if (customEntities[0]) { patch["emoji_menu_"+key] = customEntities[0].custom_emoji_id; patch["emoji_menu_fallback_"+key] = rawText.slice(customEntities[0].offset, customEntities[0].offset + customEntities[0].length); }
         }
         if (editorState.field === "menu_style") { if (!["primary","success","danger"].includes(text)) { await this.send(userId,"رنگ معتبر نیست؛ primary یا success یا danger را بفرست."); return; } patch["menu_style_"+key] = text; }
         if (Object.keys(patch).length) { const access=this.env.ACCESS.get(this.env.ACCESS.idFromName("global")); await access.fetch("https://access.internal/config",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({actorId:userId,patch})}); }
@@ -2076,6 +2079,7 @@ export class UserSession extends DurableObject<Env> {
       });
       rows.push(row);
     }
+    rows.push([{ key:"picker_remove_icon",text:"🧹 حذف آیکون",callback_data:"editor:theme:"+target+":"+key+":remove" }]);
     rows.push([{ key: "picker_cancel", text: "↩️ بازگشت", callback_data: target === "menu" ? "editor:menus" : "editor:inline" }]);
     await this.sendInlineMessage(chatId, "🎨 یک ایموجی از پک NewsEmoji انتخاب کن:", rows);
   }
