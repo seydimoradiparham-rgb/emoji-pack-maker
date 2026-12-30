@@ -2211,10 +2211,15 @@ export class UserSession extends DurableObject<Env> {
         const automaticThemeIcon = themeItems.find(item => item.id && item.emoji && text.startsWith(item.emoji));
         const iconId = typeof configuredIcon === "string" && configuredIcon ? configuredIcon : (typeof suppliedIcon === "string" ? suppliedIcon : (automaticThemeIcon?.id ?? ""));
         const savedFallback = config["inline_emoji_fallback_" + key];
-        const fallbackIcon = typeof savedFallback === "string" && savedFallback ? savedFallback : (automaticThemeIcon?.emoji ?? "");
-        const label = iconId && fallbackIcon && rawLabel.startsWith(fallbackIcon)
-          ? rawLabel.slice(fallbackIcon.length).replace(/^\s+/, "")
-          : rawLabel;
+        // Resolve the visible fallback from the selected Premium ID itself.
+        // Previously this only looked at the automatic icon inferred from the
+        // default label; manually selected icons therefore left their Unicode
+        // fallback in the text and Telegram rendered both side by side.
+        const selectedThemeIcon = iconId ? themeItems.find(item => item.id === iconId) : undefined;
+        const fallbackIcon = typeof savedFallback === "string" && savedFallback
+          ? savedFallback
+          : (selectedThemeIcon?.emoji ?? automaticThemeIcon?.emoji ?? "");
+        const label = iconId ? stripLeadingEmojiFallback(rawLabel) : rawLabel;
         const configuredStyle = config["inline_style_" + key];
         const candidateStyle = typeof configuredStyle === "string" ? configuredStyle : suppliedStyle;
         const style = typeof candidateStyle === "string" && ["primary", "success", "danger"].includes(candidateStyle) ? candidateStyle : "";
