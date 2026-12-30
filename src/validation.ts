@@ -160,3 +160,8 @@ export function parseStickerSelection(input: string, total: number): number[] | 
   }
   return result.size ? [...result].sort((a, b) => a - b) : null;
 }
+
+/** Remove the Unicode fallback prefix when a button already has a premium icon. */
+export function stripLeadingEmojiFallback(value: string): string {
+  return value.replace(/^[\\u{1F000}-\\u{1FAFF}\\u{2600}-\\u{27BF}\\u{1F1E6}-\\u{1F1FF}]\\uFE0F?\\s*/u, "");
+}
