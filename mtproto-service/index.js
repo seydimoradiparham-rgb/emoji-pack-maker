@@ -23,7 +23,15 @@ function json(res, status, body) {
 }
 
 const server = createServer(async (req, res) => {
-  if (req.method === 'GET' && req.url === '/health') return json(res, 200, { ok: true });
+  if (req.method === 'GET' && req.url === '/health') {
+    try {
+      const client = await getClient();
+      await client.getMe();
+      return json(res, 200, { ok: true, service: 'emoji-world-mtproto-scheduler', telegram: 'connected' });
+    } catch {
+      return json(res, 503, { ok: false, service: 'emoji-world-mtproto-scheduler', telegram: 'unavailable' });
+    }
+  }
   if (req.method !== 'POST' || req.url !== '/schedule') return json(res, 404, { ok: false });
   if (req.headers.authorization !== 'Bearer ' + MT_PROTO_SECRET) return json(res, 401, { ok: false, error: 'Unauthorized' });
 
@@ -34,17 +42,42 @@ const server = createServer(async (req, res) => {
       if (raw.length > 32_768) return json(res, 413, { ok: false, error: 'Payload too large' });
     }
     const input = JSON.parse(raw);
-    const channel = String(input.channel || '');
-    const buttons = Array.isArray(input.buttons) ? input.buttons : [];
+    const channel = typeof input.channel === 'string' ? input.channel.trim() : '';
     if (!channel || !OWNER_CHANNELS.has(channel)) return json(res, 403, { ok: false, error: 'Channel is not allow-listed' });
     if (input.text !== '.') return json(res, 400, { ok: false, error: 'Post text must be exactly one dot' });
-    if (buttons.length > 8 || buttons.some(b => typeof b.text !== 'string' || !b.text.trim() || typeof b.url !== 'string' || !/^https:\/\//i.test(b.url))) {
-      return json(res, 400, { ok: false, error: 'Invalid inline buttons' });
+    if (!Array.isArray(input.buttons) || input.buttons.length > 8) {
+      return json(res, 400, { ok: false, error: 'Buttons must be an array containing at most 8 items' });
     }
 
+    const buttons = input.buttons.map((button) => {
+      if (!button || typeof button.text !== 'string' || !button.text.trim() || button.text.trim().length > 64 ||
+          typeof button.url !== 'string' || button.url.length > 2048) {
+        throw new Error('Each button needs a label (1–64 characters) and an HTTPS URL');
+      }
+      let target;
+      try {
+        target = new URL(button.url);
+      } catch {
+        throw new Error('A button URL is invalid');
+      }
+      if (target.protocol !== 'https:' || target.username || target.password) {
+        throw new Error('Button URLs must use HTTPS and cannot contain embedded credentials');
+      }
+      if (button.style !== undefined && !['primary', 'success', 'danger'].includes(button.style)) {
+        throw new Error('Button style must be primary, success, or danger');
+      }
+      return {
+        text: button.text.trim(),
+        url: target.toString(),
+        ...(button.style ? { style: button.style } : {}),
+      };
+    });
+
     const client = await getClient();
-    const rows = buttons.map(button => [BotKeyboard.url(button.text.slice(0, 64), button.url, button.style ? { style: button.style } : undefined)]);
-    const scheduledAt = Math.floor(Date.now() / 1000) + 86400;
+    const rows = buttons.map(button => [
+      BotKeyboard.url(button.text, button.url, button.style ? { style: button.style } : undefined),
+    ]);
+    const scheduledAt = Math.floor(Date.now() / 1000) + 86_400;
     const message = await client.sendText(channel, '.', {
       schedule: new Date(scheduledAt * 1000),
       ...(rows.length ? { replyMarkup: BotKeyboard.inline(rows) } : {}),
