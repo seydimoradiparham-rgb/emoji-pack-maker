@@ -9,7 +9,7 @@ if (!BOT_TOKEN || !API_ID || !API_HASH || !MT_PROTO_SECRET) {
   throw new Error('Missing required scheduler environment variables');
 }
 
-const tg = new TelegramClient({ apiId: Number(API_ID), apiHash: API_HASH });
+const tg = new TelegramClient({ apiId: Number(API_ID), apiHash: API_HASH, storage: process.env.SESSION_STORAGE || './data/emoji-world-mtproto' });
 let ready;
 async function getClient() {
   if (!ready) ready = tg.start({ botToken: BOT_TOKEN });
@@ -43,7 +43,7 @@ const server = createServer(async (req, res) => {
     }
 
     const client = await getClient();
-    const rows = buttons.map(button => [BotKeyboard.url(button.text.slice(0, 64), button.url)]);
+    const rows = buttons.map(button => [BotKeyboard.url(button.text.slice(0, 64), button.url, button.style ? { style: button.style } : undefined)]);
     const scheduledAt = Math.floor(Date.now() / 1000) + 86400;
     const message = await client.sendText(channel, '.', {
       schedule: new Date(scheduledAt * 1000),
