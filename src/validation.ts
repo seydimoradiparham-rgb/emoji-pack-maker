@@ -166,6 +166,23 @@ export function parseStickerSelection(input: string, total: number): number[] | 
   return result.size ? [...result].sort((a, b) => a - b) : null;
 }
 
+/** Remove only the selected emoji fallback, tolerating Unicode presentation selectors. */
+export function stripMatchingEmojiFallback(value: string, expectedEmoji: string): string {
+  const normalize = (input: string) => input.normalize("NFC").replace(/[\\uFE0E\\uFE0F]/g, "");
+  const expected = normalize(expectedEmoji);
+  if (!expected || !normalize(value).startsWith(expected)) return value;
+  let offset = 0;
+  for (const point of Array.from(value)) {
+    offset += point.length;
+    const prefix = value.slice(0, offset);
+    if (normalize(prefix) === expected) break;
+  }
+  // Presentation selectors may occur immediately after the visible glyph.
+  while (value.codePointAt(offset) === 0xfe0e || value.codePointAt(offset) === 0xfe0f) offset += 1;
+  while (offset < value.length && /\\s/.test(value[offset])) offset += 1;
+  return value.slice(offset);
+}
+
 /** Remove the leading Unicode emoji fallback when a premium icon is rendered separately. */
 export function stripLeadingEmojiFallback(value: string): string {
   const isEmoji = (point: number | undefined): point is number =>
