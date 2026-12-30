@@ -17,7 +17,7 @@ async function verifyWebAppUser(initData: string, token: string): Promise<number
   if (authDate > now + 30 || now - authDate > 300) return null;
   params.delete("hash");
   params.delete("signature");
-  const checkString = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => k + "=" + v).join("\\n");
+  const checkString = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => k + "=" + v).join("\n");
   const encoder = new TextEncoder();
   const secretKey = await crypto.subtle.importKey("raw", encoder.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const secret = await crypto.subtle.sign("HMAC", secretKey, encoder.encode(token));
@@ -65,7 +65,7 @@ export default {
         }
         params.delete("hash");
         params.delete("signature");
-        const checkString = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => k + "=" + v).join("\\n");
+        const checkString = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => k + "=" + v).join("\n");
         const encoder = new TextEncoder();
         const secretKey = await crypto.subtle.importKey("raw", encoder.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
         const secret = await crypto.subtle.sign("HMAC", secretKey, encoder.encode(env.BOT_TOKEN));
