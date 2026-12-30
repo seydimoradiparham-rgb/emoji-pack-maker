@@ -218,6 +218,7 @@ document.getElementById('f').addEventListener('submit',async e=>{e.preventDefaul
       return new Response("Invalid JSON", { status: 400 });
     }
 
+    const message = update.message ?? update.edited_message;
     const userId = message?.from?.id ?? update.callback_query?.from.id;
     if (!userId) return Response.json({ ok: true, ignored: true });
     const incomingChatType = message?.chat.type ?? update.callback_query?.message?.chat.type;
@@ -284,13 +285,6 @@ export class UserSession extends DurableObject<Env> {
         return;
       }
 
-      if (session.state === "extracting" && session.outputMode === "zip") {
-        const owner = await this.storage.get<number>("ownerId");
-        if (owner) await this.send(owner, "🔴 ساخت ZIP کامل نشد و فایل ناقص ارسال نشد. برای تلاش دوباره، دانلود پک را از نو اجرا کن. " + (error instanceof Error ? error.message : "خطای نامشخص"));
-        await this.storage.put("session", { state: "idle" } satisfies Session);
-        await this.storage.deleteAlarm();
-        return;
-      }
       if (session.state === "extracting" && session.outputMode === "zip") {
         const owner = await this.storage.get<number>("ownerId");
         if (owner) await this.send(owner, "🔴 ساخت ZIP کامل نشد و فایل ناقص ارسال نشد. برای تلاش دوباره، دانلود پک را از نو اجرا کن. " + (error instanceof Error ? error.message : "خطای نامشخص"));
