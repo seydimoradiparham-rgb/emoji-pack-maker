@@ -358,7 +358,7 @@ export class UserSession extends DurableObject<Env> {
           flow.step = "button_label";
           await this.storage.put("postFlow",flow);
           await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id});
-          await this.send(userId,"مرحله ۳ از ۴ — عنوان دکمه را بفرست. ایموجی را هم می‌توانی مستقیم از پنل ایموجی انتخاب کنی؛ آیکون سفارشی دکمه در کانال پشتیبانی نمی‌شود و نسخه معمولی عنوان استفاده می‌شود.");
+          await this.send(userId,"مرحله ۲ — عنوان دکمه را بفرست. می‌توانی ایموجی را هم داخل عنوان قرار بدهی.");
           return;
         }
         if (flowAction === "add") {
@@ -369,7 +369,7 @@ export class UserSession extends DurableObject<Env> {
           flow.emojiFallback = undefined;
           await this.storage.put("postFlow",flow);
           await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id});
-          await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"مرحله ۲ از ۴ — رنگ دکمه را انتخاب کن:",reply_markup:{inline_keyboard:[[{text:"بدون رنگ",callback_data:"postflow:color:none"}],[{text:"آبی",callback_data:"postflow:color:primary"},{text:"سبز",callback_data:"postflow:color:success"},{text:"قرمز",callback_data:"postflow:color:danger"}]]}});
+          await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"رنگ دکمه بعدی را انتخاب کن یا پست را ذخیره کن:",reply_markup:{inline_keyboard:[[{text:"بدون رنگ",callback_data:"postflow:color:none"}],[{text:"آبی",callback_data:"postflow:color:primary"},{text:"سبز",callback_data:"postflow:color:success"},{text:"قرمز",callback_data:"postflow:color:danger"}],[{text:"پایان و ذخیره",callback_data:"postflow:done"}]]}});
           return;
         }
         if (flowAction === "done") {
@@ -397,7 +397,7 @@ export class UserSession extends DurableObject<Env> {
       if (action.startsWith("pick:")) {
         const [,group,key] = action.split(":");
         const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global")); const response = await access.fetch("https://access.internal/config"); const {config} = await response.json() as {config:Record<string,unknown>};
-        if (group === "post") { const draft = await this.storage.get<{text:string;entities?:Array<{type:string;offset:number;length:number;custom_emoji_id?:string}>;buttons:Array<{text:string;url:string}>}>("channelDraft"); if (!draft) { await this.send(userId,"اول با /post یک پیش‌نویس بساز."); return; } await this.storage.put("editorState",{target:"post",field:"post_text"}); await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id}); await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"نسخه فعلی پست:\n\n"+draft.text+"\n\nویرایش یکجای پست و دکمه‌ها: متن پست را بنویس؛ سپس یک خط ---BUTTONS--- و در خط‌های بعدی هر دکمه را به شکل «عنوان | https://example.com» وارد کن. ایموجی پریمیوم را مستقیم داخل عنوان دکمه بگذار. بدون بخش دکمه هم فقط متن پست را بفرست."}); return; }
+        if (group === "post") { const draft = await this.storage.get<{text:string;buttons:Array<{text:string;url:string}>}>("channelDraft"); await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id}); await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"متن پست همیشه دقیقاً «.» است و قابل تغییر نیست.\n\n"+(draft ? "تعداد دکمه‌های فعلی: "+draft.buttons.length+"/8\n" : "هنوز پیش‌نویسی ذخیره نشده.\n")+"برای ساخت یا تنظیم دکمه‌ها از /post استفاده کن؛ برای افزودن سریع دکمه هم /button قابل استفاده است."}); return; }
         const menu = group === "menus"; const textKey = menu ? "menu_text_" + key : "text_" + key; const emojiKey = menu ? "emoji_menu_" + key : "emoji_" + key;
         const fallback:Record<string,string> = {welcome:"✨ به Emoji World خوش اومدی!\n\nاز دکمه‌های منو برای شروع استفاده کن.",ask_title:"اسم پک رو بفرست. عنوان باید بین ۱ تا ۶۴ کاراکتر باشه.",invalid_title:"عنوان نامعتبره؛ یک عنوان ۱ تا ۶۴ کاراکتری بفرست.",collecting:"حالا فایل‌های TGS رو بفرست؛ برای پایان از دکمه «پایان ساخت پک» استفاده کن.",idle_prompt:"برای شروع از دکمه‌های منوی پایین استفاده کن.",newpack:"🧩 ساخت پک ایموجی",getpack:"📥 دانلود پک",mergepack:"🔗 ادغام پک منبع",getsticker:"🎞 دریافت فایل TGS",analyzetgs:"🔎 تحلیل فایل TGS",convertpack:"🎭 تبدیل پک ایموجی به استیکر",mypacks:"🗂 پک‌های من",stats:"📊 آمار من",status:"📈 وضعیت عملیات",done:"✅ پایان ساخت پک",cancel:"❌ لغو عملیات",help:"❔ راهنما"};
         const current = typeof config[textKey] === "string" && config[textKey] ? String(config[textKey]) : fallback[key]; const emoji = typeof config[emojiKey] === "string" && config[emojiKey] ? String(config[emojiKey]) : "تنظیم نشده"; const style = typeof config["menu_style_" + key] === "string" ? String(config["menu_style_" + key]) : "primary";
@@ -572,7 +572,7 @@ export class UserSession extends DurableObject<Env> {
         postFlow.emojiFallback = emoji ? rawText.slice(emoji.offset, emoji.offset + emoji.length) : "";
         postFlow.step = "button_url";
         await this.storage.put("postFlow",postFlow);
-        await this.send(userId,"مرحله ۴ از ۴ — لینک دکمه را بفرست. لینک باید با https:// شروع شود.");
+        await this.send(userId,"مرحله ۳ — لینک دکمه را بفرست. لینک باید با https:// شروع شود.");
         return;
       }
       if (postFlow.step === "button_url") {
@@ -883,7 +883,7 @@ export class UserSession extends DurableObject<Env> {
       await this.storage.delete("editorState");
       await this.storage.put("postFlow", { step: "button_color", text: ".", entities: [], buttons: [] });
       await this.storage.delete("channelDraft");
-      await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "📝 متن پست به‌صورت ثابت «.» تنظیم شد و دیگر از تو متن نمی‌گیرم.\n\nمرحله ۱ از ۳ — رنگ دکمه را انتخاب کن:", reply_markup: { inline_keyboard: [[{ text: "بدون رنگ", callback_data: "postflow:color:none" }], [{ text: "آبی", callback_data: "postflow:color:primary" }, { text: "سبز", callback_data: "postflow:color:success" }, { text: "قرمز", callback_data: "postflow:color:danger" }]] } });
+      await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "📝 متن پست به‌صورت ثابت «.» تنظیم شد و دیگر از تو متن نمی‌گیرم.\\n\\nمرحله ۱ — رنگ دکمه را انتخاب کن یا بدون دکمه ذخیره کن:", reply_markup: { inline_keyboard: [[{ text: "بدون رنگ", callback_data: "postflow:color:none" }], [{ text: "آبی", callback_data: "postflow:color:primary" }, { text: "سبز", callback_data: "postflow:color:success" }, { text: "قرمز", callback_data: "postflow:color:danger" }], [{ text: "ذخیره بدون دکمه", callback_data: "postflow:done" }]] } });
       return;
     }
 
@@ -937,10 +937,11 @@ export class UserSession extends DurableObject<Env> {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
       const draft = await this.storage.get<{ text: string; entities?: Array<{ type: string; offset: number; length: number; custom_emoji_id?: string }>; buttons: Array<{ text: string; url: string; icon_custom_emoji_id?: string; style?: string; fallbackEmoji?: string }> }>("channelDraft");
       if (!draft) { await this.send(userId, "پیش‌نویسی وجود ندارد. ابتدا /post را بفرست."); return; }
-      const previewPrefix = "🔎 پیش‌نمایش پست کانال\n(تلگرام در پست کانال، ایموجی سفارشی را از طریق Bot API پشتیبانی نمی‌کند.)\n\n";
-      const previewText = previewPrefix + draft.text;
+      const fixedPostText = ".";
+      const previewPrefix = "🔎 پیش‌نمایش پست کانال\nمتن نهایی پست فقط یک نقطه است.\n\n";
+      const previewText = previewPrefix + fixedPostText;
       const previewEntities = (draft.entities ?? [])
-        .filter((entity) => entity.type === "custom_emoji" && Number.isInteger(entity.offset) && Number.isInteger(entity.length) && entity.offset >= 0 && entity.length > 0 && entity.offset + entity.length <= draft.text.length && !!entity.custom_emoji_id)
+        .filter((entity) => entity.type === "custom_emoji" && Number.isInteger(entity.offset) && Number.isInteger(entity.length) && entity.offset >= 0 && entity.length > 0 && entity.offset + entity.length <= fixedPostText.length && !!entity.custom_emoji_id)
         .map((entity) => ({ ...entity, offset: entity.offset + previewPrefix.length }));
       const previewKeyboard = draft.buttons.length ? {
         inline_keyboard: draft.buttons.map((button) => [{
@@ -960,7 +961,7 @@ export class UserSession extends DurableObject<Env> {
       } catch (previewError) {
         // A stale/unsupported custom emoji ID must never make /preview look frozen.
         // Retry with ordinary Unicode text and buttons, which are safe in private chats.
-        await this.send(userId, "🔎 پیش‌نمایش پست کانال\n(نسخه ساده؛ یک ایموجی سفارشی در پیش‌نمایش قابل نمایش نبود.)\n\n" + draft.text);
+        await this.send(userId, "🔎 پیش‌نمایش پست کانال\n(نسخه ساده)\n\n.");
         if (draft.buttons.length) {
           await telegram(this.env.BOT_TOKEN, "sendMessage", {
             chat_id: userId,
@@ -1001,7 +1002,7 @@ export class UserSession extends DurableObject<Env> {
         const scheduled = await fetch(new URL("/schedule", this.env.MT_PROTO_URL), {
           method: "POST",
           headers: { "content-type": "application/json", "authorization": "Bearer " + this.env.MT_PROTO_SECRET },
-          body: JSON.stringify({ channel, text: ".", buttons: draft.buttons.map((button) => ({ text: (button.fallbackEmoji ?? "") + button.text, url: button.url })) }),
+          body: JSON.stringify({ channel, text: ".", buttons: draft.buttons.map((button) => ({ text: (button.fallbackEmoji ?? "") + button.text, url: button.url, ...(button.style ? { style: button.style } : {}) })) }),
         });
         const result = await scheduled.json() as { ok?: boolean; scheduledAt?: number; messageId?: number; error?: string };
         if (!scheduled.ok || !result.ok) throw new Error(result.error ?? "MTProto scheduling failed");
