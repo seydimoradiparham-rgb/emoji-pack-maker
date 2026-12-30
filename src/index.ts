@@ -245,6 +245,20 @@ export class UserSession extends DurableObject<Env> {
         return;
       }
 
+      if (session.state === "extracting") {
+        session.failed += 1;
+        session.nextIndex += 1;
+        const owner = await this.storage.get<number>("ownerId");
+        if (session.nextIndex >= session.stickers.length) {
+          if (owner) await this.send(owner, `🟢 استخراج تمام شد.\\nارسال موفق: ${session.stickers.length - session.failed}\\nناموفق: ${session.failed}`);
+          await this.storage.put("session", { state: "idle" } satisfies Session);
+          await this.storage.deleteAlarm();
+        } else {
+          await this.storage.put("session", session);
+          await this.storage.setAlarm(Date.now() + 1000);
+        }
+        return;
+      }
       session.lastError = error instanceof Error ? error.message : "Unknown error";
       session.failed += 1;
       session.nextIndex += 1;
@@ -867,10 +881,47 @@ export class UserSession extends DurableObject<Env> {
       return;
     }
 
-    if (command === "/getpack" || command === "/extract") {\n      const argument = text.slice(command.length).trim();\n      const packName = parseStickerSetName(argument);\n      if (!packName) { await this.send(userId, "لینک پک ایموجی یا نام پک را بعد از دستور بفرست.\\nمثال: /getpack https://t.me/addemoji/PackName"); return; }\n      const active = await this.storage.get<Session>("session");\n      if (active && active.state !== "idle") { await this.send(userId, "اول عملیات فعلی را تمام یا لغو کن؛ بعد استخراج پک را شروع کن."); return; }\n      try {\n        const set = await telegram<TelegramStickerSet>(this.env.BOT_TOKEN, "getStickerSet", { name: packName });\n        const animated = (set.stickers ?? []).filter(item => item.is_animated && !item.is_video);\n        if (!animated.length) { await this.send(userId, "این پک فایل TGS متحرک ندارد؛ فقط پک‌های ایموجی/استیکر متحرک پشتیبانی می‌شوند."); return; }\n        const files = animated.slice(0, 200).map((item, i) => ({ fileId: item.file_id, uniqueId: item.file_unique_id, emoji: item.emoji || "😀", fileName: "emoji-" + String(i + 1).padStart(3, "0") + ".tgs" }));\n        const job: Session = { state: "extracting", packName, stickers: files, nextIndex: 0, failed: 0 };\n        await this.storage.put("session", job);\n        await this.send(userId, "📦 استخراج پک شروع شد.\\nعنوان: " + set.title + "\\nفایل‌های TGS: " + files.length + "\\nهر فایل جداگانه و بدون ZIP ارسال می‌شود. با /status وضعیت را ببین.");\n        await this.storage.setAlarm(Date.now() + 100);\n      } catch (error) { await this.send(userId, "🔴 دریافت اطلاعات پک ناموفق بود. لینک یا نام پک را بررسی کن.\\n" + (error instanceof Error ? error.message : "خطای نامشخص")); }\n      return;\n    }\n\n    if (command === "/help") {
+    if (command === "/getpack" || command === "/extract") {
+      const argument = text.slice(command.length).trim();
+      const packName = parseStickerSetName(argument);
+      if (!packName) {
+        await this.send(userId, "لینک پک ایموجی یا نام پک را بعد از دستور بفرست.\nمثال: /getpack https://t.me/addemoji/PackName");
+        return;
+      }
+      const active = await this.storage.get<Session>("session");
+      if (active && active.state !== "idle") {
+        await this.send(userId, "اول عملیات فعلی را تمام یا لغو کن؛ بعد استخراج پک را شروع کن.");
+        return;
+      }
+      try {
+        const set = await telegram<TelegramStickerSet>(this.env.BOT_TOKEN, "getStickerSet", { name: packName });
+        const animated = (set.stickers ?? []).filter(item => item.is_animated && !item.is_video);
+        if (!animated.length) {
+          await this.send(userId, "این پک فایل TGS متحرک ندارد؛ فقط پک‌های متحرک پشتیبانی می‌شوند.");
+          return;
+        }
+        const files = animated.slice(0, 200).map((item, i) => ({
+          fileId: item.file_id,
+          uniqueId: item.file_unique_id,
+          emoji: item.emoji || "😀",
+          fileName: "emoji-" + String(i + 1).padStart(3, "0") + ".tgs",
+        }));
+        const job: Session = { state: "extracting", packName, stickers: files, nextIndex: 0, failed: 0 };
+        await this.storage.put("ownerId", userId);
+        await this.storage.put("session", job);
+        await this.send(userId, "📦 استخراج پک شروع شد.\nعنوان: " + set.title + "\nفایل‌های TGS: " + files.length + "\nهر فایل جداگانه و بدون ZIP ارسال می‌شود. با /status وضعیت را ببین.");
+        await this.storage.setAlarm(Date.now() + 100);
+      } catch (error) {
+        await this.send(userId, "🔴 دریافت اطلاعات پک ناموفق بود. لینک یا نام پک را بررسی کن.\n" + (error instanceof Error ? error.message : "خطای نامشخص"));
+      }
+      return;
+    }
+
+    if (command === "/help") {
       const helpText = [
         "📚 راهنمای Emoji World", "",
-        "/studio — بازکردن Studio و دریافت فایل TGS مستقیم در همین چت.",\n        "/getpack LINK — استخراج فایل‌های TGS یک پک و ارسال جداگانه.",
+        "/studio — بازکردن Studio و دریافت فایل TGS مستقیم در همین چت.",
+        "/getpack LINK — استخراج فایل‌های TGS یک پک و ارسال جداگانه.",
         "➕ ساخت پک ایموجی",
         "/newpack — شروع ساخت پک جدید؛ سپس نام پک را بفرست.",
         "ارسال فایل — فایل‌های متحرک TGS را یکی‌یکی بفرست (۱ تا ۲۰۰ فایل).",
@@ -933,6 +984,12 @@ export class UserSession extends DurableObject<Env> {
         await this.send(userId, "ساخت پک شروع شده و از این مرحله قابل لغو نیست.");
         return;
       }
+      if (current?.state === "extracting") {
+        await this.storage.put("session", { state: "idle" } satisfies Session);
+        await this.storage.deleteAlarm();
+        await this.send(userId, "استخراج متوقف شد. فایل‌هایی که تا الان ارسال شده‌اند در چت باقی می‌مانند.");
+        return;
+      }
       await this.storage.put("session", { state: "idle" } satisfies Session);
       await this.send(userId, "عملیات لغو شد.");
       return;
@@ -944,6 +1001,8 @@ export class UserSession extends DurableObject<Env> {
         await this.send(userId, `تعداد فایل‌های دریافت‌شده: ${current.stickers.length}/200\nبرای شروع ساخت، /done رو بفرست.`);
       } else if (current?.state === "processing") {
         await this.send(userId, `پک در حال ساخته: ${Math.min(current.nextIndex, current.stickers.length)}/${current.stickers.length}`);
+      } else if (current?.state === "extracting") {
+        await this.send(userId, `استخراج پک: ${current.nextIndex}/${current.stickers.length} | ناموفق: ${current.failed}`);
       } else {
         await this.send(userId, "فعلاً عملیات فعالی نداری. برای شروع /newpack رو بزن.");
       }
@@ -1045,7 +1104,8 @@ export class UserSession extends DurableObject<Env> {
   private async processExtractionStep(job: Extract<Session, { state: "extracting" }>): Promise<void> {
     const item = job.stickers[job.nextIndex];
     if (!item) {
-      await this.send(await this.storage.get<number>("ownerId") ?? 0, ""); 
+      const owner = await this.storage.get<number>("ownerId");
+      if (owner) await this.send(owner, "🟢 استخراج پک تمام شد.");
       await this.storage.put("session", { state: "idle" } satisfies Session);
       await this.storage.deleteAlarm();
       return;
