@@ -393,7 +393,7 @@ export class UserSession extends DurableObject<Env> {
         const response = await fetch("https://api.telegram.org/file/bot" + this.env.BOT_TOKEN + "/" + file.file_path);
         if (!response.ok) throw new Error("HTML download failed");
         const html = await response.text();
-        if (!html.trim() || html.length > 512 * 1024 || !/<html[\\s>]/i.test(html)) {
+        if (!html.trim() || html.length > 512 * 1024 || !html.toLowerCase().includes("<html")) {
           await this.send(userId, "🔴 فایل HTML معتبر نیست یا از محدودیت حجم بیشتر است.");
           return;
         }
