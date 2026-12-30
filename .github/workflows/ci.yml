@@ -22,5 +22,5 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           node --check index.js
-          node --input-type=module -e "import fs from 'node:fs'; const s=fs.readFileSync('index.js','utf8'); for (const token of ['OWNER_CHANNELS.size === 0','!OWNER_CHANNELS.has(channel)','input.text !== \'.\'','schedulerUrl.protocol !== \'https:\'','AbortSignal.timeout(15_000)','schedule: new Date(scheduledAt * 1000)']) if (!s.includes(token)) throw new Error('Missing scheduler safety invariant: '+token)"
+          node --input-type=module -e "import fs from 'node:fs'; const s=fs.readFileSync('index.js','utf8'); for (const token of ['OWNER_CHANNELS.size === 0','!OWNER_CHANNELS.has(channel)','input.text !== \'.\'','!Array.isArray(input.buttons)','target.protocol !== \'https:\'','target.username || target.password','button.text.trim().length > 64','client.getMe()','schedule: new Date(scheduledAt * 1000)']) if (!s.includes(token)) throw new Error('Missing scheduler safety invariant: '+token)"
           node --input-type=module -e "import { TelegramClient, BotKeyboard } from '@mtcute/node'; if (!TelegramClient || !BotKeyboard?.url || !BotKeyboard?.inline) process.exit(1)"
