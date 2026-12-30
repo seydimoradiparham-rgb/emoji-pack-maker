@@ -41,21 +41,29 @@ export default {
     }
 
     if (request.method === "GET" && url.pathname === "/studio") {
-      const access = env.ACCESS.get(env.ACCESS.idFromName("global"));
-      const response = await access.fetch("https://access.internal/config");
-      const data = await response.json() as { config?: Record<string, unknown> };
-      const html = data.config?.studio_html;
-      if (typeof html !== "string" || !html.trim()) {
-        return new Response("Emoji World Studio HTML has not been uploaded yet. Send /setstudiohtml to the bot.", {
-          status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
-        });
+      const gate = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Emoji World</title><body style="font:16px system-ui;background:#111;color:#fff;display:grid;place-items:center;min-height:90vh"><main id="state">در حال بررسی دسترسی مدیر…</main><script src="https://telegram.org/js/telegram-web-app.js"></script><script>
+      (async()=>{const state=document.getElementById('state');const initData=window.Telegram?.WebApp?.initData||'';if(!initData){state.textContent='این مینی‌اپ فقط از داخل تلگرام باز می‌شود.';return;}try{const check=await fetch('/api/admin/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({initData})});if(!check.ok){state.textContent='⛔ دسترسی مدیر تأیید نشد.';return;}const r=await fetch('/api/admin/html',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({initData})});if(!r.ok){state.textContent='فایل HTML مینی‌اپ هنوز بارگذاری نشده یا دسترسی رد شده است.';return;}const html=await r.text();document.open();document.write(html);document.close();}catch(e){state.textContent='خطا در اتصال به Emoji World.';}})();
+      </script></body></html>`;
+      return new Response(gate, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" } });
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/admin/html") {
+      try {
+        const raw = await request.text();
+        if (raw.length > 16_384) return Response.json({ ok: false }, { status: 413 });
+        const body = JSON.parse(raw) as { initData?: unknown };
+        if (typeof body.initData !== "string" || await verifyWebAppUser(body.initData, env.BOT_TOKEN) !== OWNER_ID) {
+          return new Response("Forbidden", { status: 403 });
+        }
+        const access = env.ACCESS.get(env.ACCESS.idFromName("global"));
+        const response = await access.fetch("https://access.internal/config");
+        const data = await response.json() as { config?: Record<string, unknown> };
+        const html = data.config?.studio_html;
+        if (typeof html !== "string" || !html.trim()) return new Response("Not found", { status: 404 });
+        return new Response(html, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+      } catch {
+        return new Response("Forbidden", { status: 403 });
       }
-      return new Response(html, { headers: {
-        "content-type": "text/html; charset=utf-8",
-        "cache-control": "no-store, max-age=0",
-        "x-content-type-options": "nosniff",
-        "referrer-policy": "no-referrer",
-      }});
     }
 
     // Mini App authentication: Telegram initData is verified server-side.
