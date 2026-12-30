@@ -341,6 +341,21 @@ export class UserSession extends DurableObject<Env> {
       if (!(callback.data?.startsWith("userflow:") || (userId === OWNER_ID && (callback.data?.startsWith("editor:") || callback.data?.startsWith("postflow:") || callback.data?.startsWith("adminflow:"))))) { await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id, text: "این گزینه در دسترس نیست." }); return; }
       if (callback.data.startsWith("userflow:")) {
         const action = callback.data.slice("userflow:".length);
+        if (action === "convert:all" || action === "convert:selected") {
+          const current = await this.storage.get<Session>("session");
+          if (!current || current.state !== "awaiting_extract_selection" || current.purpose !== "convert") {
+            await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id,text:"این انتخاب منقضی شده است."});
+            return;
+          }
+          await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id});
+          if (action === "convert:selected") {
+            await this.send(userId,"شمارهٔ ایموجی‌هایی را که می‌خواهی تبدیل شوند بفرست؛ مثلاً ۱،۴،۸ یا بازهٔ ۳-۷.");
+            return;
+          }
+          await this.storage.put("session",{state:"idle"} satisfies Session);
+          await this.startStickerConversion(userId,current.title,current.stickers);
+          return;
+        }
         if (action === "extract:all" || action === "extract:zip") {
           const current = await this.storage.get<Session>("session");
           if (!current || current.state !== "awaiting_extract_selection") {
@@ -1404,37 +1419,14 @@ export class UserSession extends DurableObject<Env> {
           await this.send(userId, "این نسخه فقط پک‌هایی را تبدیل می‌کند که تمام ایموجی‌هایشان TGS متحرک باشد؛ برای جلوگیری از خروجی ناقص، این پک تبدیل نشد.");
           return;
         }
-        const me = await telegram<{id:number;username:string}>(this.env.BOT_TOKEN, "getMe", {});
-        const chunks: Array<Array<{fileId:string;uniqueId:string;emoji:string;fileName:string}>> = [];
-        for (let index = 0; index < animated.length; index += 120) {
-          chunks.push(animated.slice(index, index + 120).map((item, offset) => ({
-            fileId:item.file_id,
-            uniqueId:item.file_unique_id,
-            emoji:item.emoji || "😀",
-            fileName:"emoji-" + String(index + offset + 1).padStart(3, "0") + ".tgs",
-          })));
-        }
-        const jobs: Array<Extract<Session,{state:"processing"}>> = chunks.map((stickers, index) => {
-          const suffix = "_by_" + me.username;
-          const prefix = "ew_" + crypto.randomUUID().replace(/-/g, "").slice(0, 8);
-          const title = (source.title + (chunks.length > 1 ? " (" + (index + 1) + "/" + chunks.length + ")" : " - Stickers")).slice(0, 64);
-          return {
-            state:"processing",
-            title,
-            stickers,
-            setName:(prefix + suffix).slice(0, 64),
-            nextIndex:0,
-            created:false,
-            failed:0,
-            stickerType:"regular",
-            linkType:"addstickers",
-          };
-        });
-        await this.storage.put("ownerId", userId);
-        await this.storage.put("pendingStickerBatches", jobs.slice(1));
-        await this.storage.put("session", jobs[0]);
-        await this.send(userId, "🎭 تبدیل پک شروع شد.\nایموجی‌های قابل تبدیل: " + animated.length + "\nتعداد پک استیکر خروجی: " + jobs.length + "\nهر پک استیکر حداکثر ۱۲۰ مورد دارد. با /status وضعیت را ببین.");
-        await this.storage.setAlarm(Date.now() + 100);
+        const files = animated.map((item,index) => ({
+          fileId:item.file_id,
+          uniqueId:item.file_unique_id,
+          emoji:item.emoji || "😀",
+          fileName:"emoji-"+String(index+1).padStart(3,"0")+".tgs",
+        }));
+        await this.storage.put("session",{state:"awaiting_extract_selection",packName,title:source.title,stickers:files,purpose:"convert"} satisfies Session);
+        await this.sendInlineMessage(userId,"🎭 پک پیدا شد: "+source.title+"\nتعداد ایموجی‌های متحرک: "+files.length+"\n\nکدام موارد را به استیکر معمولی تبدیل کنم؟",[[{key:"convert_all",text:"🎭 تبدیل کل پک",callback_data:"userflow:convert:all"}],[{key:"convert_selected",text:"🎯 انتخاب چند ایموجی",callback_data:"userflow:convert:selected"}],[{key:"convert_cancel",text:"❌ لغو",callback_data:"userflow:cancel"}]]);
       } catch (error) {
         await this.send(userId, "🔴 دریافت یا تبدیل پک ناموفق بود.\n" + (error instanceof Error ? error.message : "خطای نامشخص"));
       }
@@ -1635,6 +1627,11 @@ export class UserSession extends DurableObject<Env> {
       const selected = parseStickerSelection(selectionText, current.stickers.length);
       if (!selected) { await this.send(userId, "انتخاب معتبر نیست. «همه» برای ارسال جداگانه، «ZIP» برای آرشیو کامل، یا «ZIP 1,4» برای آرشیو انتخابی بفرست."); return; }
       const stickers = selected.map((itemIndex) => current.stickers[itemIndex]);
+      if (current.purpose === "convert") {
+        await this.storage.put("session",{state:"idle"} satisfies Session);
+        await this.startStickerConversion(userId,current.title,stickers);
+        return;
+      }
       const job: Session = { state: "extracting", packName: current.packName, stickers, nextIndex: 0, failed: 0, outputMode: zipMode ? "zip" : "individual" };
       await this.storage.put("ownerId", userId);
       await this.storage.put("session", job);
@@ -2030,6 +2027,29 @@ export class UserSession extends DurableObject<Env> {
         ["ظرفیت هر پک", "حداکثر ۲۰۰ فایل"],
       ]);
     }
+  }
+
+  private async startStickerConversion(chatId: number, title: string, stickers: Array<{fileId:string;uniqueId:string;emoji:string;fileName:string}>): Promise<void> {
+    if (!stickers.length) { await this.send(chatId,"هیچ ایموجی‌ای برای تبدیل انتخاب نشده است."); return; }
+    const me = await telegram<{id:number;username:string}>(this.env.BOT_TOKEN,"getMe",{});
+    const chunks: Array<Array<{fileId:string;uniqueId:string;emoji:string;fileName:string}>> = [];
+    for (let index=0; index<stickers.length; index+=120) chunks.push(stickers.slice(index,index+120));
+    const jobs: Array<Extract<Session,{state:"processing"}>> = chunks.map((batch,index) => ({
+      state:"processing",
+      title:(title + (chunks.length>1 ? " ("+(index+1)+"/"+chunks.length+")" : " - Stickers")).slice(0,64),
+      stickers:batch,
+      setName:("ew_"+crypto.randomUUID().replace(/-/g,"").slice(0,8)+"_by_"+me.username).slice(0,64),
+      nextIndex:0,
+      created:false,
+      failed:0,
+      stickerType:"regular",
+      linkType:"addstickers",
+    }));
+    await this.storage.put("ownerId",chatId);
+    await this.storage.put("pendingStickerBatches",jobs.slice(1));
+    await this.storage.put("session",jobs[0]);
+    await this.send(chatId,"🎭 تبدیل شروع شد.\nایموجی‌های انتخاب‌شده: "+stickers.length+"\nتعداد پک‌های خروجی: "+jobs.length+"\nهر پک حداکثر ۱۲۰ استیکر دارد. برای دیدن پیشرفت از دکمهٔ وضعیت استفاده کن.");
+    await this.storage.setAlarm(Date.now()+100);
   }
 
   private async sendRichTable(chatId: number, title: string, rows: Array<[string, string]>): Promise<void> {
