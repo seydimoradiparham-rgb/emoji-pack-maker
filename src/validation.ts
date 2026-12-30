@@ -53,3 +53,89 @@ export function parseStickerSetName(input: string): string | null {
   const name = match ? match[1] : value;
   return /^[A-Za-z0-9_]{1,64}$/.test(name) ? name : null;
 }
+
+
+export type TgsAnalysis = {
+  width: number;
+  height: number;
+  frameRate: number;
+  frames: number;
+  durationSeconds: number;
+  layers: number;
+  assets: number;
+  version: string;
+};
+
+/**
+ * Decompress and inspect a gzip-based Telegram TGS payload.
+ * The expanded JSON is capped to protect the Worker from oversized payloads.
+ */
+export async function analyzeTgsPayload(bytes: Uint8Array): Promise<TgsAnalysis> {
+  if (bytes.byteLength < 3 || bytes.byteLength > 64 * 1024) {
+    throw new Error("TGS file size is outside the supported range");
+  }
+  if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) {
+    throw new Error("File does not have a gzip header");
+  }
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  const stream = new Blob([copy.buffer]).stream().pipeThrough(new DecompressionStream("gzip"));
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      total += part.value.byteLength;
+      if (total > 1024 * 1024) {
+        await reader.cancel();
+        throw new Error("Expanded TGS data exceeds the 1 MiB safety limit");
+      }
+      chunks.push(part.value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const jsonBytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    jsonBytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  let document: unknown;
+  try {
+    document = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(jsonBytes));
+  } catch {
+    throw new Error("TGS JSON is invalid");
+  }
+  if (!document || typeof document !== "object" || Array.isArray(document)) {
+    throw new Error("TGS animation structure is invalid");
+  }
+  const data = document as Record<string, unknown>;
+  const width = Number(data.w);
+  const height = Number(data.h);
+  const frameRate = Number(data.fr);
+  const inPoint = Number(data.ip);
+  const outPoint = Number(data.op);
+  if (
+    !Number.isFinite(width) || !Number.isFinite(height) ||
+    !Number.isFinite(frameRate) || !Number.isFinite(inPoint) ||
+    !Number.isFinite(outPoint) || width <= 0 || height <= 0 ||
+    width > 4096 || height > 4096 || frameRate <= 0 ||
+    outPoint <= inPoint || !Array.isArray(data.layers)
+  ) {
+    throw new Error("TGS animation metadata is incomplete or invalid");
+  }
+  const frames = Math.max(1, Math.round(outPoint - inPoint));
+  return {
+    width: Math.round(width),
+    height: Math.round(height),
+    frameRate: Math.round(frameRate * 100) / 100,
+    frames,
+    durationSeconds: Math.round((frames / frameRate) * 100) / 100,
+    layers: data.layers.length,
+    assets: Array.isArray(data.assets) ? data.assets.length : 0,
+    version: typeof data.v === "string" ? data.v : "نامشخص",
+  };
+}
