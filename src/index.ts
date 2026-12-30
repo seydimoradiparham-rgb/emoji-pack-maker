@@ -424,6 +424,7 @@ export class UserSession extends DurableObject<Env> {
           ].map(normalizeMenuLabel).filter(Boolean);
           if (candidates.includes(incoming)) {
             command = "/" + key;
+            text = command;
             await this.storage.delete("editorState");
             await this.storage.delete("postFlow");
             break;
@@ -434,6 +435,7 @@ export class UserSession extends DurableObject<Env> {
         for (const [key, labels] of Object.entries(aliases)) {
           if (labels.some((label) => normalizeMenuLabel(label) === incoming)) {
             command = "/" + key;
+            text = command;
             await this.storage.delete("editorState");
             await this.storage.delete("postFlow");
             break;
