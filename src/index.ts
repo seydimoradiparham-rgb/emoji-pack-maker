@@ -984,14 +984,33 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/publish") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
-      const draft = await this.storage.get<{ text: string; entities?: Array<{ type: string; offset: number; length: number; custom_emoji_id?: string }>; buttons: Array<{ text: string; url: string; icon_custom_emoji_id?: string; style?: string; fallbackEmoji?: string }> }>("channelDraft");
-      if (!draft) {
-        await this.send(userId, "اول /post را بزن تا پیش‌نویس با متن «.» ساخته شود.");
+      const draft = await this.storage.get<{ text: string; buttons: Array<{ text: string; url: string; style?: string; fallbackEmoji?: string }> }>("channelDraft");
+      const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+      const response = await access.fetch("https://access.internal/config");
+      const { config } = await response.json() as { config: Record<string, unknown> };
+      const channel = config.channel;
+      if (!draft || typeof channel !== "string") {
+        await this.send(userId, "اول کانال را انتخاب کن و سپس /post را بزن.");
         return;
       }
-      // Bot API has no method to create native scheduled channel messages.
-      // Never send immediately or emulate the Scheduled Messages UI with a Worker timer.
-      await this.send(userId, "⛔ هنوز زمان‌بندی واقعی انجام نشد. ساخت پیام در Scheduled Messages کانال با زمان +۲۴ ساعت از طریق Bot API پشتیبانی نمی‌شود. برای اینکه پست اشتباهی فوراً منتشر نشود، بات آن را ارسال نکرده و پیش‌نویس را نگه داشته است.\n\nمتن پیش‌نویس همچنان فقط «.» است؛ دکمه‌ها و تنظیماتت حفظ شده‌اند.");
+      if (!this.env.MT_PROTO_URL || !this.env.MT_PROTO_SECRET) {
+        await this.send(userId, "🔴 سرویس زمان‌بندی MTProto هنوز پیکربندی نشده است؛ هیچ پستی ارسال نشد و پیش‌نویس حفظ شد.");
+        return;
+      }
+      try {
+        const scheduled = await fetch(new URL("/schedule", this.env.MT_PROTO_URL), {
+          method: "POST",
+          headers: { "content-type": "application/json", "authorization": "Bearer " + this.env.MT_PROTO_SECRET },
+          body: JSON.stringify({ channel, text: ".", buttons: draft.buttons.map((button) => ({ text: (button.fallbackEmoji ?? "") + button.text, url: button.url })) }),
+        });
+        const result = await scheduled.json() as { ok?: boolean; scheduledAt?: number; messageId?: number; error?: string };
+        if (!scheduled.ok || !result.ok) throw new Error(result.error ?? "MTProto scheduling failed");
+        await this.storage.delete("channelDraft");
+        const when = typeof result.scheduledAt === "number" ? new Date(result.scheduledAt * 1000).toLocaleString("fa-IR", { timeZone: "Asia/Tehran" }) : "۲۴ ساعت دیگر";
+        await this.send(userId, "🟢 پیام با متن دقیق «.» در Scheduled Messages کانال ثبت شد.\nزمان ارسال: " + when + "\nحالا می‌توانی از داخل تلگرام آن را ویرایش کنی یا زودتر بفرستی.");
+      } catch (error) {
+        await this.send(userId, "🔴 زمان‌بندی انجام نشد و پیش‌نویس حفظ شد. خطا: " + (error instanceof Error ? error.message : "unknown"));
+      }
       return;
     }
 
