@@ -3,6 +3,7 @@ import type { Env, Session, TelegramStickerSet, TelegramUpdate } from "./types.t
 import { TelegramApiError, telegram } from "./telegram.ts";
 import { analyzeTgsPayload, cleanCommand, isTgs, isValidUpdate, normalizeMenuLabel, parseStickerSelection, parseStickerSetName, safeTitle, stripLeadingEmojiFallback } from "./validation.ts";
 import { AccessControl, OWNER_ID } from "./access.ts";
+import { createTgsZip } from "./zip.ts";
 
 export { AccessControl };
 
@@ -274,7 +275,8 @@ export class UserSession extends DurableObject<Env> {
     if (!session || (session.state !== "processing" && session.state !== "extracting")) return;
 
     try {
-      if (session.state === "extracting") await this.processExtractionStep(session);
+      if (session.state === "extracting" && session.outputMode === "zip") await this.processZipExtraction(session);
+      else if (session.state === "extracting") await this.processExtractionStep(session);
       else await this.processOneStep(session);
     } catch (error) {
       if (error instanceof TelegramApiError && error.retryable) {
@@ -1179,7 +1181,7 @@ export class UserSession extends DurableObject<Env> {
           fileName: "emoji-" + String(i + 1).padStart(3, "0") + ".tgs",
         }));
         await this.storage.put("session", { state: "awaiting_extract_selection", packName, title: set.title, stickers: files } satisfies Session);
-        await this.send(userId, "📦 پک پیدا شد: " + set.title + "\nتعداد ایموجی‌های متحرک: " + files.length + "\n\nبرای دانلود کل پک بنویس «همه». برای یک ایموجی فقط شماره‌اش را بفرست؛ برای چندتا مثل 1,4,8 یا بازه مثل 3-7. شماره‌ها از ۱ شروع می‌شوند.");
+        await this.send(userId, "📦 پک پیدا شد: " + set.title + "\nتعداد ایموجی‌های متحرک: " + files.length + "\n\n«همه» = ارسال جداگانه؛ «ZIP» = یک فایل ZIP از کل پک؛ «ZIP 1,4» = ZIP انتخابی. برای دانلود جداگانه یک یا چند شماره مثل 1,4,8 یا بازه 3-7 را بفرست. شماره‌ها از ۱ شروع می‌شوند.");
       } catch (error) {
         await this.send(userId, "🔴 دریافت اطلاعات پک ناموفق بود. لینک یا نام پک را بررسی کن.\n" + (error instanceof Error ? error.message : "خطای نامشخص"));
       }
@@ -1300,13 +1302,16 @@ export class UserSession extends DurableObject<Env> {
 
     const current = await this.storage.get<Session>("session");
     if (current?.state === "awaiting_extract_selection") {
-      const selected = parseStickerSelection(text, current.stickers.length);
-      if (!selected) { await this.send(userId, "انتخاب معتبر نیست. «همه» یا شماره‌ها مثل 1,4,8 یا بازه 2-5 را بفرست."); return; }
+      const rawSelection = text.trim();
+      const zipMode = /^zip(?:\\s+|$)/i.test(rawSelection);
+      const selectionText = zipMode ? rawSelection.replace(/^zip\\s*/i, "") || "همه" : rawSelection;
+      const selected = parseStickerSelection(selectionText, current.stickers.length);
+      if (!selected) { await this.send(userId, "انتخاب معتبر نیست. «همه» برای ارسال جداگانه، «ZIP» برای آرشیو کامل، یا «ZIP 1,4» برای آرشیو انتخابی بفرست."); return; }
       const stickers = selected.map((itemIndex) => current.stickers[itemIndex]);
-      const job: Session = { state: "extracting", packName: current.packName, stickers, nextIndex: 0, failed: 0 };
+      const job: Session = { state: "extracting", packName: current.packName, stickers, nextIndex: 0, failed: 0, outputMode: zipMode ? "zip" : "individual" };
       await this.storage.put("ownerId", userId);
       await this.storage.put("session", job);
-      await this.send(userId, "📤 دانلود شروع شد.\nانتخاب‌شده: " + stickers.length + " فایل TGS\nهر فایل جداگانه ارسال می‌شود.");
+      await this.send(userId, zipMode ? "📦 ساخت ZIP شروع شد.\\n" + stickers.length + " فایل TGS در یک آرشیو قرار می‌گیرند." : "📤 دانلود شروع شد.\\nانتخاب‌شده: " + stickers.length + " فایل TGS\\nهر فایل جداگانه ارسال می‌شود.");
       await this.storage.setAlarm(Date.now() + 100);
       return;
     }
@@ -1434,7 +1439,39 @@ export class UserSession extends DurableObject<Env> {
   }
 
 
-  private async processExtractionStep(job: Extract<Session, { state: "extracting" }>): Promise<void> {
+  private async processZipExtraction(job: Extract<Session, { state: "extracting" }>): Promise<void> {
+    const owner = await this.storage.get<number>("ownerId");
+    if (!owner) throw new Error("Owner session missing");
+    const files: Array<{ name: string; bytes: Uint8Array }> = new Array(job.stickers.length);
+    let cursor = 0;
+    const worker = async () => {
+      while (true) {
+        const index = cursor++;
+        if (index >= job.stickers.length) return;
+        const item = job.stickers[index];
+        const file = await telegram<{ file_path?: string }>(this.env.BOT_TOKEN, "getFile", { file_id: item.fileId });
+        if (!file.file_path) throw new TelegramApiError("Telegram did not return a file path", undefined, true);
+        const response = await fetch(`https://api.telegram.org/file/bot${this.env.BOT_TOKEN}/${file.file_path}`);
+        if (!response.ok) throw new TelegramApiError("Could not download TGS", undefined, response.status >= 500);
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        if (bytes.length < 3 || bytes.length > 64 * 1024 || bytes[0] !== 0x1f || bytes[1] !== 0x8b) throw new Error("Invalid TGS payload at item " + (index + 1));
+        files[index] = { name: item.fileName, bytes };
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(6, files.length) }, () => worker()));
+    const archive = createTgsZip(files);
+    const form = new FormData();
+    form.set("chat_id", String(owner));
+    form.set("document", new File([archive], job.packName + ".zip", { type: "application/zip" }));
+    const response = await fetch(`https://api.telegram.org/bot${this.env.BOT_TOKEN}/sendDocument`, { method: "POST", body: form });
+    const result = await response.json() as { ok?: boolean; description?: string };
+    if (!response.ok || !result.ok) throw new TelegramApiError(result.description ?? "ZIP delivery failed", undefined, response.status === 429 || response.status >= 500);
+    await this.send(owner, "🟢 ZIP آماده شد؛ " + files.length + " فایل TGS داخل یک فایل فشرده ارسال شد.");
+    await this.storage.put("session", { state: "idle" } satisfies Session);
+    await this.storage.deleteAlarm();
+  }
+
+    private async processExtractionStep(job: Extract<Session, { state: "extracting" }>): Promise<void> {
     const item = job.stickers[job.nextIndex];
     if (!item) {
       const owner = await this.storage.get<number>("ownerId");
