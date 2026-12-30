@@ -20,6 +20,7 @@ export type TelegramSticker = {
   file_unique_id: string;
   is_animated?: boolean;
   is_video?: boolean;
+  format?: "static" | "animated" | "video";
   file_size?: number;
   emoji?: string;
   type?: "regular" | "mask" | "custom_emoji";
