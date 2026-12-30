@@ -336,7 +336,7 @@ export class UserSession extends DurableObject<Env> {
         await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "🧩 ویرایشگر حرفه‌ای\nاز کدام بخش می‌خواهی شروع کنی؟", reply_markup: { inline_keyboard: [[{ text: "💬 پیام‌ها", callback_data: "editor:messages" }], [{ text: "⌨️ دکمه‌های منو", callback_data: "editor:menus" }], [{ text: "📣 پیش‌نویس پست کانال", callback_data: "editor:post" }]] } }); return;
       }
       if (action === "messages" || action === "menus" || action === "post") {
-        const rows: Array<[string,string]> = action === "messages" ? [["welcome","👋 خوش‌آمدگویی"],["ask_title","🏷 درخواست نام پک"],["invalid_title","⚠️ عنوان نامعتبر"],["collecting","📥 راهنمای دریافت فایل"],["idle_prompt","💡 پیام حالت عادی"]] : action === "menus" ? [["newpack","🧩 ساخت پک"],["getpack","📥 دانلود پک"],["mergepack","🔗 ادغام پک"],["getsticker","🎞 دریافت TGS"],["mypacks","🗂 پک‌های من"],["stats","📊 آمار"],["status","📈 وضعیت"],["done","✅ پایان ساخت"],["cancel","❌ لغو"],["help","❔ راهنما"]] : [["post","📝 متن پست"]];
+        const rows: Array<[string,string]> = action === "messages" ? [["welcome","👋 خوش‌آمدگویی"],["ask_title","🏷 درخواست نام پک"],["invalid_title","⚠️ عنوان نامعتبر"],["collecting","📥 راهنمای دریافت فایل"],["idle_prompt","💡 پیام حالت عادی"]] : action === "menus" ? [["newpack","🧩 ساخت پک"],["getpack","📥 دانلود پک"],["mergepack","🔗 ادغام پک"],["getsticker","🎞 دریافت TGS"],["analyzetgs","🔎 تحلیل TGS"],["mypacks","🗂 پک‌های من"],["stats","📊 آمار"],["status","📈 وضعیت"],["done","✅ پایان ساخت"],["cancel","❌ لغو"],["help","❔ راهنما"]] : [["post","📝 متن پست"]];
         const keyboard = rows.map(([key,label]) => [{ text: label, callback_data: "editor:pick:" + action + ":" + key }]); keyboard.push([{ text: "↩️ بازگشت", callback_data: "editor:home" }]);
         await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id });
         await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: action === "messages" ? "پیامی را برای ویرایش انتخاب کن:" : action === "menus" ? "دکمه‌ای را برای ویرایش انتخاب کن:" : "متن پیش‌نویس پست را ویرایش کن:", reply_markup: { inline_keyboard: keyboard } }); return;
@@ -346,7 +346,7 @@ export class UserSession extends DurableObject<Env> {
         const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global")); const response = await access.fetch("https://access.internal/config"); const {config} = await response.json() as {config:Record<string,unknown>};
         if (group === "post") { const draft = await this.storage.get<{text:string;entities?:Array<{type:string;offset:number;length:number;custom_emoji_id?:string}>;buttons:Array<{text:string;url:string}>}>("channelDraft"); if (!draft) { await this.send(userId,"اول با /post یک پیش‌نویس بساز."); return; } await this.storage.put("editorState",{target:"post",field:"post_text"}); await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id}); await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"نسخه فعلی پست:\n\n"+draft.text+"\n\nویرایش یکجای پست و دکمه‌ها: متن پست را بنویس؛ سپس یک خط ---BUTTONS--- و در خط‌های بعدی هر دکمه را به شکل «عنوان | https://example.com» وارد کن. ایموجی پریمیوم را مستقیم داخل عنوان دکمه بگذار. بدون بخش دکمه هم فقط متن پست را بفرست."}); return; }
         const menu = group === "menus"; const textKey = menu ? "menu_text_" + key : "text_" + key; const emojiKey = menu ? "emoji_menu_" + key : "emoji_" + key;
-        const fallback:Record<string,string> = {welcome:"✨ به Emoji World خوش اومدی!\\n\\nاز دکمه‌های منو برای شروع استفاده کن.",ask_title:"اسم پک رو بفرست. عنوان باید بین ۱ تا ۶۴ کاراکتر باشه.",invalid_title:"عنوان نامعتبره؛ یک عنوان ۱ تا ۶۴ کاراکتری بفرست.",collecting:"حالا فایل‌های TGS رو بفرست؛ برای پایان از دکمه «پایان ساخت پک» استفاده کن.",idle_prompt:"برای شروع از دکمه‌های منوی پایین استفاده کن.",newpack:"🧩 ساخت پک ایموجی",getpack:"📥 دانلود پک",mergepack:"🔗 ادغام پک منبع",getsticker:"🎞 دریافت فایل TGS",mypacks:"🗂 پک‌های من",stats:"📊 آمار من",status:"📈 وضعیت عملیات",done:"✅ پایان ساخت پک",cancel:"❌ لغو عملیات",help:"❔ راهنما"};
+        const fallback:Record<string,string> = {welcome:"✨ به Emoji World خوش اومدی!\\n\\nاز دکمه‌های منو برای شروع استفاده کن.",ask_title:"اسم پک رو بفرست. عنوان باید بین ۱ تا ۶۴ کاراکتر باشه.",invalid_title:"عنوان نامعتبره؛ یک عنوان ۱ تا ۶۴ کاراکتری بفرست.",collecting:"حالا فایل‌های TGS رو بفرست؛ برای پایان از دکمه «پایان ساخت پک» استفاده کن.",idle_prompt:"برای شروع از دکمه‌های منوی پایین استفاده کن.",newpack:"🧩 ساخت پک ایموجی",getpack:"📥 دانلود پک",mergepack:"🔗 ادغام پک منبع",getsticker:"🎞 دریافت فایل TGS",analyzetgs:"🔎 تحلیل فایل TGS",mypacks:"🗂 پک‌های من",stats:"📊 آمار من",status:"📈 وضعیت عملیات",done:"✅ پایان ساخت پک",cancel:"❌ لغو عملیات",help:"❔ راهنما"};
         const current = typeof config[textKey] === "string" && config[textKey] ? String(config[textKey]) : fallback[key]; const emoji = typeof config[emojiKey] === "string" && config[emojiKey] ? String(config[emojiKey]) : "تنظیم نشده"; const style = typeof config["menu_style_" + key] === "string" ? String(config["menu_style_" + key]) : "primary";
         await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id});
         await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"نسخه فعلی:\n\n"+current+(menu ? "\nرنگ دکمه: "+style : "")+"\n\nمتن را همراه ایموجی(های) سفارشی پریمیوم در یک پیام بفرست. ایموجی را مستقیماً از پنل ایموجی تلگرام انتخاب کن؛ نیازی به شناسه نیست.",reply_markup:{inline_keyboard:[[ {text:"✏️ ویرایش متن + ایموجی",callback_data:"editor:field:"+(menu?"menu_label:":"message_text:")+key} ],...(menu ? [[{text:"🎨 رنگ دکمه",callback_data:"editor:field:menu_style:"+key}]] : []),[{text:"↩️ برگشت",callback_data:"editor:"+group}]]}}); return;
@@ -403,6 +403,7 @@ export class UserSession extends DurableObject<Env> {
         getpack: ["دانلود پک", "دریافت پک", "دریافت پک به فایل tgs"],
         mergepack: ["ادغام پک", "ادغام پک منبع"],
         getsticker: ["دریافت فایل tgs", "دریافت tgs از استیکر"],
+        analyzetgs: ["تحلیل فایل tgs", "بررسی فایل tgs"],
         mypacks: ["پک های من", "پک‌های من"],
         stats: ["آمار من", "آمار"],
         status: ["وضعیت عملیات", "وضعیت"],
@@ -618,7 +619,7 @@ export class UserSession extends DurableObject<Env> {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
       const parts = text.slice(text.indexOf(" ") + 1).split("|").map((part) => part.trim());
       const [key, label, emojiId, style] = parts;
-      if (!key || !["newpack", "getpack", "mergepack", "getsticker", "mypacks", "stats", "status", "done", "cancel", "help"].includes(key) || !label || label.length > 64 || (emojiId && !/^\\d{5,30}$/.test(emojiId)) || (style && !["primary", "success", "danger"].includes(style))) {
+      if (!key || !["newpack", "getpack", "mergepack", "getsticker", "analyzetgs", "mypacks", "stats", "status", "done", "cancel", "help"].includes(key) || !label || label.length > 64 || (emojiId && !/^\\d{5,30}$/.test(emojiId)) || (style && !["primary", "success", "danger"].includes(style))) {
         await this.send(userId, "فرمت یکپارچه: /editmenu menu_key | عنوان دکمه | CUSTOM_EMOJI_ID اختیاری | primary/success/danger اختیاری");
         return;
       }
@@ -947,6 +948,11 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/getsticker") {
       await this.send(userId, "🎞 حالا یک استیکر متحرک را همین‌جا بفرست. فایل اصلی آن با پسوند .tgs به‌صورت سند برایت ارسال می‌شود.");
+      return;
+    }
+
+    if (command === "/analyzetgs") {
+      await this.send(userId, "🔎 حالا فایل .tgs را به‌صورت سند بفرست تا مشخصات فنی، ابعاد، زمان و لایه‌های آن را بررسی کنم.");
       return;
     }
 
@@ -1489,9 +1495,10 @@ export class UserSession extends DurableObject<Env> {
     const keyboard = [
       [menuButton("🧩 ساخت پک ایموجی", "newpack", "success"), menuButton("📥 دانلود پک", "getpack", "primary")],
       [menuButton("🔗 ادغام پک منبع", "mergepack", "primary"), menuButton("🎞 دریافت فایل TGS", "getsticker", "primary")],
-      [menuButton("🗂 پک‌های من", "mypacks", "primary"), menuButton("📊 آمار من", "stats", "primary")],
-      [menuButton("📈 وضعیت عملیات", "status", "primary"), menuButton("✅ پایان ساخت پک", "done", "success")],
-      [menuButton("❌ لغو عملیات", "cancel", "danger"), menuButton("❔ راهنما", "help", "primary")],
+      [menuButton("🔎 تحلیل فایل TGS", "analyzetgs", "primary"), menuButton("🗂 پک‌های من", "mypacks", "primary")],
+      [menuButton("📊 آمار من", "stats", "primary"), menuButton("📈 وضعیت عملیات", "status", "primary")],
+      [menuButton("✅ پایان ساخت پک", "done", "success"), menuButton("❌ لغو عملیات", "cancel", "danger")],
+      [menuButton("❔ راهنما", "help", "primary")],
     ];
     await telegram(this.env.BOT_TOKEN, "sendMessage", {
       chat_id: chatId,
