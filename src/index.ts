@@ -816,7 +816,7 @@ export class UserSession extends DurableObject<Env> {
     if (command === "/admin") {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
       const adminText = [
-        "⚙️ مرکز مدیریت Emoji Pack Maker",
+        "⚙️ مرکز مدیریت Emoji World",
         "",
         "👥 دسترسی کاربران",
         "/allow USER_ID — فعال‌کردن دسترسی یک کاربر",
@@ -889,7 +889,7 @@ export class UserSession extends DurableObject<Env> {
       const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
       const response = await access.fetch("https://access.internal/config");
       const { config } = await response.json() as { config: Record<string, unknown> };
-      const welcome = typeof config.text_welcome === "string" ? config.text_welcome : "✨ به Emoji Pack Maker خوش اومدی!\n\nبرای ساخت پک /newpack رو بزن.\nحداقل ۱ و حداکثر ۲۰۰ فایل TGS پشتیبانی می‌شه.";
+      const welcome = typeof config.text_welcome === "string" ? config.text_welcome : "✨ به Emoji World خوش اومدی!\n\nبرای ساخت پک /newpack رو بزن.\nحداقل ۱ و حداکثر ۲۰۰ فایل TGS پشتیبانی می‌شه.";
       const emojiId = typeof config.emoji_welcome === "string" ? config.emoji_welcome : undefined;
       const welcomeEntities = Array.isArray(config.entities_welcome) ? config.entities_welcome.filter((entity): entity is {type:string;offset:number;length:number;custom_emoji_id:string} => !!entity && typeof entity === "object" && (entity as any).type === "custom_emoji" && Number.isInteger((entity as any).offset) && Number.isInteger((entity as any).length) && typeof (entity as any).custom_emoji_id === "string") : [];
       const menuButton = (fallback: string, key: string, defaultStyle: string) => ({
