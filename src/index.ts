@@ -1106,8 +1106,8 @@ export class UserSession extends DurableObject<Env> {
           return;
         }
         const animated = (source.stickers ?? []).filter((item) => item.is_animated && !item.is_video);
-        if (!animated.length) {
-          await this.send(userId, "این پک ایموجی TGS متحرک ندارد؛ فعلاً فقط ایموجی‌های TGS به استیکر تبدیل می‌شوند.");
+        if (!animated.length || animated.length !== source.stickers.length) {
+          await this.send(userId, "این نسخه فقط پک‌هایی را تبدیل می‌کند که تمام ایموجی‌هایشان TGS متحرک باشد؛ برای جلوگیری از خروجی ناقص، این پک تبدیل نشد.");
           return;
         }
         const me = await telegram<{id:number;username:string}>(this.env.BOT_TOKEN, "getMe", {});
@@ -1613,7 +1613,7 @@ export class UserSession extends DurableObject<Env> {
     const label = job.linkType === "addstickers" ? "پک استیکر معمولی" : "پک ایموجی";
     const pending = await this.storage.get<Array<Extract<Session,{state:"processing"}>>>("pendingStickerBatches") ?? [];
     await this.send(userId,
-      `${label} آماده شد! 🎉\\n\\nعنوان: ${job.title}\\nموفق: ${succeeded}\\nناموفق: ${job.failed}\\n\\nلینک پک:\\n${link}` + (pending.length ? "\\n\\nدر حال آماده‌سازی بخش بعدی…" : ""));
+      `${label} آماده شد! 🎉\n\nعنوان: ${job.title}\nموفق: ${succeeded}\nناموفق: ${job.failed}\n\nلینک پک:\n${link}` + (pending.length ? "\n\nدر حال آماده‌سازی بخش بعدی…" : ""));
     if (pending.length) {
       const next = pending.shift()!;
       await this.storage.put("pendingStickerBatches", pending);
