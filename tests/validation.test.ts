@@ -137,6 +137,15 @@ test("parseStickerSelection supports whole pack, one item, ranges and Persian di
   assert.equal(parseStickerSelection("1-6", 5), null);
 });
 
+test("stripMatchingEmojiFallback removes the selected Premium icon fallback exactly once", async () => {
+  const { stripMatchingEmojiFallback } = await import("../src/validation.ts");
+  assert.equal(stripMatchingEmojiFallback("🧩 ساخت پک", "🧩"), "ساخت پک");
+  assert.equal(stripMatchingEmojiFallback("❤️ تنظیمات", "❤"), "تنظیمات");
+  assert.equal(stripMatchingEmojiFallback("👍🏽 ادامه", "👍🏽"), "ادامه");
+  assert.equal(stripMatchingEmojiFallback("👨‍👩‍👧‍👦 خانواده", "👨‍👩‍👧‍👦"), "خانواده");
+  assert.equal(stripMatchingEmojiFallback("📥 دانلود", "🧩"), "📥 دانلود");
+});
+
 test("stripLeadingEmojiFallback removes one leading emoji but keeps the label", async () => {
   const { stripLeadingEmojiFallback } = await import("../src/validation.ts");
   assert.equal(stripLeadingEmojiFallback("🧩 ساخت پک ایموجی"), "ساخت پک ایموجی");
