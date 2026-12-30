@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env, Session, TelegramStickerSet, TelegramUpdate } from "./types.ts";
 import { TelegramApiError, telegram } from "./telegram.ts";
-import { analyzeTgsPayload, cleanCommand, isTgs, isValidUpdate, normalizeMenuLabel, parseStickerSetName, safeTitle } from "./validation.ts";
+import { analyzeTgsPayload, cleanCommand, isTgs, isValidUpdate, normalizeMenuLabel, parseStickerSelection, parseStickerSetName, safeTitle } from "./validation.ts";
 import { AccessControl, OWNER_ID } from "./access.ts";
 
 export { AccessControl };
@@ -942,11 +942,13 @@ export class UserSession extends DurableObject<Env> {
     }
 
     if (command === "/getsticker") {
-      await this.send(userId, "🎞 حالا یک استیکر متحرک را همین‌جا بفرست. فایل اصلی آن با پسوند .tgs به‌صورت سند برایت ارسال می‌شود.");
+      await this.storage.put("awaitingStickerDownload", true);
+      await this.send(userId, "🎞 یک استیکر متحرک بفرست تا فایل TGS اصلی آن را جداگانه دریافت کنی.");
       return;
     }
 
     if (command === "/analyzetgs") {
+      await this.storage.put("awaitingAnalysis", true);
       await this.send(userId, "🔎 حالا فایل .tgs را به‌صورت سند بفرست تا مشخصات فنی، ابعاد، زمان و لایه‌های آن را بررسی کنم.");
       return;
     }
@@ -998,11 +1000,8 @@ export class UserSession extends DurableObject<Env> {
           emoji: item.emoji || "😀",
           fileName: "emoji-" + String(i + 1).padStart(3, "0") + ".tgs",
         }));
-        const job: Session = { state: "extracting", packName, stickers: files, nextIndex: 0, failed: 0 };
-        await this.storage.put("ownerId", userId);
-        await this.storage.put("session", job);
-        await this.send(userId, "📦 استخراج پک شروع شد.\nعنوان: " + set.title + "\nفایل‌های TGS: " + files.length + "\nهر فایل جداگانه و بدون ZIP ارسال می‌شود. با /status وضعیت را ببین.");
-        await this.storage.setAlarm(Date.now() + 100);
+        await this.storage.put("session", { state: "awaiting_extract_selection", packName, title: set.title, stickers: files } satisfies Session);
+        await this.send(userId, "📦 پک پیدا شد: " + set.title + "\nتعداد ایموجی‌های متحرک: " + files.length + "\n\nبرای دانلود کل پک بنویس «همه». برای یک ایموجی فقط شماره‌اش را بفرست؛ برای چندتا مثل 1,4,8 یا بازه مثل 3-7. شماره‌ها از ۱ شروع می‌شوند.");
       } catch (error) {
         await this.send(userId, "🔴 دریافت اطلاعات پک ناموفق بود. لینک یا نام پک را بررسی کن.\n" + (error instanceof Error ? error.message : "خطای نامشخص"));
       }
@@ -1112,18 +1111,37 @@ export class UserSession extends DurableObject<Env> {
     }
 
     const current = await this.storage.get<Session>("session");
+    if (current?.state === "awaiting_extract_selection") {
+      const selected = parseStickerSelection(text, current.stickers.length);
+      if (!selected) { await this.send(userId, "انتخاب معتبر نیست. «همه» یا شماره‌ها مثل 1,4,8 یا بازه 2-5 را بفرست."); return; }
+      const stickers = selected.map((itemIndex) => current.stickers[itemIndex]);
+      const job: Session = { state: "extracting", packName: current.packName, stickers, nextIndex: 0, failed: 0 };
+      await this.storage.put("ownerId", userId);
+      await this.storage.put("session", job);
+      await this.send(userId, "📤 دانلود شروع شد.\nانتخاب‌شده: " + stickers.length + " فایل TGS\nهر فایل جداگانه ارسال می‌شود.");
+      await this.storage.setAlarm(Date.now() + 100);
+      return;
+    }
+    if (current?.state === "awaiting_title" && isTgs(message)) {
+      const incoming = isTgs(message)!;
+      const pending = await this.storage.get<Array<{fileId:string;uniqueId:string;emoji:string;fileName:string}>>("pendingTgsFiles") ?? [];
+      if (incoming.fileSize !== undefined && incoming.fileSize > 64 * 1024) { await this.send(userId, "این فایل از محدودیت ۶۴ کیلوبایت بزرگ‌تر است."); return; }
+      if (!pending.some((item) => item.uniqueId === incoming.uniqueId) && pending.length < 200) pending.push({fileId:incoming.fileId,uniqueId:incoming.uniqueId,emoji:incoming.emoji,fileName:incoming.fileName});
+      await this.storage.put("pendingTgsFiles", pending);
+      await this.send(userId, "فایل دریافت شد ✅\n" + pending.length + "/200\nحالا عنوان پک را بفرست.");
+      return;
+    }
     if (current?.state === "awaiting_title") {
       const title = safeTitle(text);
       if (!title) {
         await this.sendConfigured(userId, "invalid_title", "عنوان نامعتبره؛ یک عنوان ۱ تا ۶۴ کاراکتری بفرست.");
         return;
       }
-      await this.storage.put("session", {
-        state: "collecting",
-        title,
-        stickers: [],
-      } satisfies Session);
-      await this.sendConfigured(userId, "collecting", "حالا فایل‌های TGS رو بفرست؛ می‌تونی در چند پیام ارسال کنی.\nحداقل ۱ و حداکثر ۲۰۰ فایل. وقتی تموم شد /done رو بفرست.");
+      const pending = await this.storage.get<Array<{fileId:string;uniqueId:string;emoji:string;fileName:string}>>("pendingTgsFiles") ?? [];
+      await this.storage.delete("pendingTgsFiles");
+      await this.storage.put("session", { state: "collecting", title, stickers: pending } satisfies Session);
+      await this.sendConfigured(userId, "collecting", "حالا فایل‌های TGS رو بفرست؛ می‌تونی در چند پیام ارسال کنی.\nحداقل ۱ و حداکثر ۲۰۰ فایل. وقتی تموم شد دکمه پایان ساخت پک را بزن.");
+      if (pending.length) await this.send(userId, "از قبل " + pending.length + " فایل TGS دریافت شده و داخل پک قرار گرفتند.");
       return;
     }
 
@@ -1161,32 +1179,27 @@ export class UserSession extends DurableObject<Env> {
       return;
     }
 
-    if ((!current || current.state === "idle") && message.document?.file_name?.toLowerCase().endsWith(".tgs")) {
-      try {
-        const declaredSize = message.document.file_size ?? 0;
-        if (declaredSize > 64 * 1024) throw new Error("حجم فایل بیشتر از ۶۴ کیلوبایت است.");
-        const file = await telegram<{ file_path?: string }>(this.env.BOT_TOKEN, "getFile", { file_id: message.document.file_id });
-        if (!file.file_path) throw new Error("مسیر فایل از تلگرام دریافت نشد.");
-        const response = await fetch(`https://api.telegram.org/file/bot${this.env.BOT_TOKEN}/${file.file_path}`);
-        if (!response.ok) throw new Error("دانلود فایل از تلگرام ناموفق بود.");
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        const report = await analyzeTgsPayload(bytes);
-        await this.sendRichTable(userId, "🔎 گزارش تحلیل فایل TGS", [
-          ["ابعاد", report.width + " × " + report.height],
-          ["نرخ فریم", report.frameRate + " FPS"],
-          ["تعداد فریم", String(report.frames)],
-          ["مدت انیمیشن", report.durationSeconds + " ثانیه"],
-          ["لایه‌ها", String(report.layers)],
-          ["دارایی‌ها", String(report.assets)],
-          ["نسخه Lottie", report.version],
-          ["حجم فایل", bytes.byteLength + " بایت"],
-        ]);
-      } catch (error) {
-        await this.send(userId, "🔴 تحلیل فایل TGS ناموفق بود.\\n" + (error instanceof Error ? error.message : "خطای نامشخص"));
+    if ((!current || current.state === "idle") && isTgs(message)) {
+      const incoming = isTgs(message)!;
+      if (incoming.fileSize !== undefined && incoming.fileSize > 64 * 1024) { await this.send(userId, "فایل بیشتر از محدودیت ۶۴ کیلوبایت است."); return; }
+      if (await this.storage.get<boolean>("awaitingAnalysis")) {
+        await this.storage.delete("awaitingAnalysis");
+        try {
+          const file = await telegram<{file_path?:string}>(this.env.BOT_TOKEN,"getFile",{file_id:incoming.fileId});
+          if (!file.file_path) throw new Error("مسیر فایل از تلگرام دریافت نشد.");
+          const response = await fetch(`https://api.telegram.org/file/bot${this.env.BOT_TOKEN}/${file.file_path}`);
+          if (!response.ok) throw new Error("دانلود فایل از تلگرام ناموفق بود.");
+          const report = await analyzeTgsPayload(new Uint8Array(await response.arrayBuffer()));
+          await this.sendRichTable(userId,"🔎 گزارش تحلیل فایل TGS",[["ابعاد",report.width+" × "+report.height],["نرخ فریم",report.frameRate+" FPS"],["تعداد فریم",String(report.frames)],["مدت انیمیشن",report.durationSeconds+" ثانیه"],["لایه‌ها",String(report.layers)],["دارایی‌ها",String(report.assets)],["نسخه Lottie",report.version]]);
+        } catch(error) { await this.send(userId,"🔴 تحلیل فایل TGS ناموفق بود.\n"+(error instanceof Error?error.message:"خطای نامشخص")); }
+        return;
       }
+      if (await this.storage.get<boolean>("awaitingStickerDownload")) { await this.storage.delete("awaitingStickerDownload"); await this.send(userId,"برای دریافت فایل مستقل، استیکر متحرک را بفرست؛ فایل TGS آن جداگانه ارسال می‌شود."); }
+      await this.storage.put("pendingTgsFiles",[{fileId:incoming.fileId,uniqueId:incoming.uniqueId,emoji:incoming.emoji,fileName:incoming.fileName}]);
+      await this.storage.put("session",{state:"awaiting_title"} satisfies Session);
+      await this.sendConfigured(userId,"ask_title","فایل TGS دریافت شد ✅\nاسم پک را بفرست تا این فایل و فایل‌های بعدی را داخل همان پک قرار بدهم.");
       return;
     }
-
     if (message.sticker?.is_animated && !message.sticker.is_video) {
       try {
         const file = await telegram<{ file_path?: string }>(this.env.BOT_TOKEN, "getFile", { file_id: message.sticker.file_id });
