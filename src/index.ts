@@ -881,6 +881,40 @@ export class UserSession extends DurableObject<Env> {
       return;
     }
 
+    if (command === "/mergepack") {
+      const packName = parseStickerSetName(text.slice(command.length).trim());
+      const current = await this.storage.get<Session>("session");
+      if (!packName) {
+        await this.send(userId, "برای ادغام، لینک پک را بعد از دستور بفرست.\nمثال: /mergepack https://t.me/addemoji/PackName");
+        return;
+      }
+      if (!current || current.state !== "collecting") {
+        await this.send(userId, "اول /newpack را بزن و عنوان پک مقصد را وارد کن؛ بعد /mergepack را اجرا کن.");
+        return;
+      }
+      try {
+        const set = await telegram<TelegramStickerSet>(this.env.BOT_TOKEN, "getStickerSet", { name: packName });
+        const incoming = (set.stickers ?? []).filter(item => item.is_animated && !item.is_video);
+        let added = 0;
+        for (const item of incoming) {
+          if (current.stickers.length >= 200) break;
+          if (current.stickers.some(existing => existing.uniqueId === item.file_unique_id)) continue;
+          current.stickers.push({
+            fileId: item.file_id,
+            uniqueId: item.file_unique_id,
+            emoji: item.emoji || "😀",
+            fileName: "merged-" + String(current.stickers.length + 1).padStart(3, "0") + ".tgs",
+          });
+          added += 1;
+        }
+        await this.storage.put("session", current);
+        await this.send(userId, "🟢 پک به فهرست ساخت اضافه شد.\nمنبع: " + set.title + "\nاضافه‌شده: " + added + "\nمجموع: " + current.stickers.length + "/200\nبرای ساخت پک نهایی /done را بزن.");
+      } catch (error) {
+        await this.send(userId, "🔴 ادغام پک ناموفق بود. لینک را بررسی کن.\n" + (error instanceof Error ? error.message : "خطای نامشخص"));
+      }
+      return;
+    }
+
     if (command === "/getpack" || command === "/extract") {
       const argument = text.slice(command.length).trim();
       const packName = parseStickerSetName(argument);
@@ -922,6 +956,7 @@ export class UserSession extends DurableObject<Env> {
         "📚 راهنمای Emoji World", "",
         "/studio — بازکردن Studio و دریافت فایل TGS مستقیم در همین چت.",
         "/getpack LINK — استخراج فایل‌های TGS یک پک و ارسال جداگانه.",
+        "/mergepack LINK — افزودن ایموجی‌های یک پک به پک در حال ساخت.",
         "➕ ساخت پک ایموجی",
         "/newpack — شروع ساخت پک جدید؛ سپس نام پک را بفرست.",
         "ارسال فایل — فایل‌های متحرک TGS را یکی‌یکی بفرست (۱ تا ۲۰۰ فایل).",
@@ -965,8 +1000,8 @@ export class UserSession extends DurableObject<Env> {
     }
     if (command === "/newpack") {
       const current = await this.storage.get<Session>("session");
-      if (current?.state === "processing") {
-        await this.send(userId, "یک پک در حال ساخته. لطفاً تا پایان پردازش صبر کن.");
+      if (current?.state === "processing" || current?.state === "extracting") {
+        await this.send(userId, "یک عملیات در حال اجراست. لطفاً تا پایان یا لغو آن صبر کن.");
         return;
       }
       if (current?.state === "collecting" || current?.state === "awaiting_title") {
