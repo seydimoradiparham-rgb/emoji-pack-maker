@@ -182,3 +182,9 @@ export function stripLeadingEmojiFallback(value: string): string {
   while (offset < value.length && /\s/.test(value[offset])) offset += 1;
   return value.slice(offset);
 }
+
+/** Accept only small HTML documents for the owner-managed Mini App upload. */
+export function isHtmlDocument(fileName: string, content: string): boolean {
+  if (!/\.html?$/i.test(fileName) || !content.trim() || content.length > 512 * 1024) return false;
+  return /<\s*(?:!doctype\s+html|html|head|body|main|div)\b/i.test(content);
+}
