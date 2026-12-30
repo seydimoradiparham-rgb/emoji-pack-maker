@@ -2,7 +2,7 @@
 
 A modular, serverless Telegram bot that collects animated **TGS** files and creates a Telegram **custom emoji** pack.
 
-> **Status:** Initial implementation committed. It still needs a Telegram bot token, Cloudflare deployment, and an end-to-end test before it is production-ready.
+> **Status:** The Worker is deployed through GitHub Actions. CI typecheck and automated tests pass. Telegram end-to-end flows still need a real in-chat verification; deployment success alone is not treated as proof that every bot interaction works.
 
 ## User flow
 
@@ -108,9 +108,20 @@ Use a secure public HTTPS tunnel only for local webhook testing. For normal use,
 
 ## Interactive owner editor
 
-The owner can send `/editor` to open a guided Telegram inline-keyboard editor. Choose bot messages or reply-menu buttons, inspect the currently configured value (or built-in default), then select the exact field to change. Text, custom emoji IDs, and menu button styles are edited in separate guided steps. The channel-post section also lets the owner replace the current draft text. `/editmessage` and `/editmenu` remain available for advanced/manual use.
+The owner can send `/editor` to open a guided editor. It has separate sections for bot messages, the reply keyboard, and Inline keyboards. Reply-keyboard and Inline buttons have independent settings for their displayed text, custom emoji icon, and button style. The editor uses the owner-supplied `NewsEmoji` pack: it loads the set from Telegram, presents a paginated picker, supports removing an icon, and stores the selected custom emoji ID and Unicode fallback. The selected icon is kept separate from the button title to avoid duplicate ordinary + Premium emoji. Inline button settings are applied to the editor navigation, post wizard, admin controls, Studio launcher, and post preview/publish fallback buttons while retaining each button's original callback, URL, or Web App action.
+
+The editor also shows built-in values for supported keys and the existing saved value before editing. The full catalog is not yet a guarantee that every hard-coded message in every workflow has been converted to editable configuration; remaining message coverage is still part of the implementation work.
 
 
 ## Emoji World admin security
 
 The Mini App authentication endpoint is `POST /api/admin/verify`. It validates Telegram Web App `initData` with the bot token, rejects sessions older than five minutes, and checks the owner/admin list stored in the Access Durable Object. Every protected upload/download endpoint repeats signature and role verification. The owner uploads or replaces the HTML through `/setstudiohtml`; only approved admins can open `/studio`. The actual owner-supplied HTML has not yet been provided or reviewed, so its UI and feature completeness are not claimed.
+
+
+## Telegram platform constraints
+
+- The Telegram Bot API can publish a message immediately but does not expose a `schedule_date` field for creating an item in the channel's native Scheduled Messages queue. A Worker timer would be a different feature and would not create an editable scheduled item in Telegram. Emoji World therefore does not pretend that delayed Worker publishing is the same thing.
+- Telegram Widgets are supported in private chats with the bot, not as channel posts. The current stats widget falls back to a compact table-like message when the widget method is unavailable.
+- The Bot API's Premium custom emoji button-icon support applies to private Inline / reply keyboard buttons. Channel publication uses a compatible plain-text fallback where the channel Bot API interface does not accept a button custom emoji icon.
+- The requested PNG-to-SVG image tracing/conversion is not implemented yet. Embedding a PNG inside an SVG is not a real vector conversion and is not presented as one.
+- The actual owner-provided Mini App HTML is not included in the repository. The protected HTML upload/replace mechanism exists, but the user's HTML file is needed before its UI can be reviewed or claimed complete.
