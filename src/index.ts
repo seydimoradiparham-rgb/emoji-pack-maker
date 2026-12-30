@@ -954,11 +954,7 @@ export class UserSession extends DurableObject<Env> {
       const history = await this.storage.get<Array<{ title: string; name: string; link: string; count: number; createdAt: string }>>("packHistory") ?? [];
       if (command === "/stats") {
         const totalFiles = history.reduce((sum, pack) => sum + pack.count, 0);
-        await this.sendRichTable(userId, "📊 آمار Emoji World", [
-          ["پک‌های ساخته‌شده", String(history.length)],
-          ["مجموع ایموجی‌های ثبت‌شده", String(totalFiles)],
-          ["ظرفیت هر پک", "حداکثر ۲۰۰ فایل"],
-        ]);
+        await this.sendStatsWidget(userId, history.length, totalFiles);
       } else if (!history.length) {
         await this.send(userId, "هنوز پکی نساختی. برای شروع /newpack را بزن.");
       } else {
@@ -1399,6 +1395,43 @@ export class UserSession extends DurableObject<Env> {
       `پک ایموجی آماده شد! 🎉\n\nعنوان: ${job.title}\nموفق: ${succeeded}\nناموفق: ${job.failed}\n\nلینک پک:\n${link}`);
     await this.storage.put("session", { state: "idle" } satisfies Session);
     await this.storage.deleteAlarm();
+  }
+
+  private async sendStatsWidget(chatId: number, packCount: number, emojiCount: number): Promise<void> {
+    const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+      body{margin:0;color:var(--tg-theme-text-color);font:14px system-ui,sans-serif}
+      .wrap{padding:14px}
+      h3{margin:0 0 12px;font-size:17px}
+      .grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+      .tile{padding:12px;border-radius:12px;background:var(--tg-theme-secondary-bg-color)}
+      .value{display:block;font-size:24px;font-weight:700;color:var(--tg-theme-accent-text-color)}
+      .label{color:var(--tg-theme-hint-color);font-size:12px}
+      details{margin-top:12px;border-top:1px solid var(--tg-theme-section-separator-color);padding-top:10px}
+      summary{cursor:pointer;color:var(--tg-theme-link-color)}
+      p{margin:8px 0 0;line-height:1.6}
+    </style></head><body><main class="wrap" dir="rtl">
+      <h3>📊 آمار Emoji World</h3>
+      <div class="grid">
+        <div class="tile"><span class="value">${packCount}</span><span class="label">پک ساخته‌شده</span></div>
+        <div class="tile"><span class="value">${emojiCount}</span><span class="label">ایموجی ثبت‌شده</span></div>
+      </div>
+      <details><summary>جزئیات و محدودیت‌ها</summary>
+        <p>هر پک حداکثر ۲۰۰ فایل TGS دارد.<br>آمار بر اساس تاریخچهٔ ثبت‌شده در Emoji World محاسبه شده است.</p>
+      </details>
+    </main></body></html>`;
+    try {
+      await telegram<unknown>(this.env.BOT_TOKEN, "sendWidget", {
+        chat_id: chatId,
+        html,
+        caption: "📊 آمار حساب Emoji World",
+      });
+    } catch {
+      await this.sendRichTable(chatId, "📊 آمار Emoji World", [
+        ["پک‌های ساخته‌شده", String(packCount)],
+        ["مجموع ایموجی‌های ثبت‌شده", String(emojiCount)],
+        ["ظرفیت هر پک", "حداکثر ۲۰۰ فایل"],
+      ]);
+    }
   }
 
   private async sendRichTable(chatId: number, title: string, rows: Array<[string, string]>): Promise<void> {
