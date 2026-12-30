@@ -5,8 +5,8 @@ const { BOT_TOKEN, API_ID, API_HASH, MT_PROTO_SECRET } = process.env;
 const PORT = Number(process.env.PORT || 8080);
 const OWNER_CHANNELS = new Set((process.env.ALLOWED_CHANNELS || '').split(',').map(x => x.trim()).filter(Boolean));
 
-if (!BOT_TOKEN || !API_ID || !API_HASH || !MT_PROTO_SECRET) {
-  throw new Error('Missing required scheduler environment variables');
+if (!BOT_TOKEN || !API_ID || !API_HASH || !MT_PROTO_SECRET || OWNER_CHANNELS.size === 0) {
+  throw new Error('Missing required scheduler environment variables, including ALLOWED_CHANNELS');
 }
 
 const tg = new TelegramClient({ apiId: Number(API_ID), apiHash: API_HASH, storage: process.env.SESSION_STORAGE || './data/emoji-world-mtproto' });
@@ -36,7 +36,7 @@ const server = createServer(async (req, res) => {
     const input = JSON.parse(raw);
     const channel = String(input.channel || '');
     const buttons = Array.isArray(input.buttons) ? input.buttons : [];
-    if (!channel || (OWNER_CHANNELS.size && !OWNER_CHANNELS.has(channel))) return json(res, 400, { ok: false, error: 'Channel is not allow-listed' });
+    if (!channel || !OWNER_CHANNELS.has(channel)) return json(res, 403, { ok: false, error: 'Channel is not allow-listed' });
     if (input.text !== '.') return json(res, 400, { ok: false, error: 'Post text must be exactly one dot' });
     if (buttons.length > 8 || buttons.some(b => typeof b.text !== 'string' || !b.text.trim() || typeof b.url !== 'string' || !/^https:\/\//i.test(b.url))) {
       return json(res, 400, { ok: false, error: 'Invalid inline buttons' });
