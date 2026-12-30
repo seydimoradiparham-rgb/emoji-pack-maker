@@ -125,3 +125,8 @@ The Mini App authentication endpoint is `POST /api/admin/verify`. It validates T
 - The Bot API's Premium custom emoji button-icon support applies to private Inline / reply keyboard buttons. Channel publication uses a compatible plain-text fallback where the channel Bot API interface does not accept a button custom emoji icon.
 - The requested PNG-to-SVG image tracing/conversion is not implemented yet. Embedding a PNG inside an SVG is not a real vector conversion and is not presented as one.
 - The actual owner-provided Mini App HTML is not included in the repository. The protected HTML upload/replace mechanism exists, but the user's HTML file is needed before its UI can be reviewed or claimed complete.
+
+
+## PNG to SVG vectorization
+
+Use the **تبدیل PNG به SVG** reply-keyboard button (or `/png2svg`) and send a PNG document. The Worker decodes the PNG pixels with UPNG and traces those pixels into actual SVG vector paths with ImageTracer; it does not wrap or embed the original PNG in an SVG. For bounded Worker CPU/memory, this first version accepts still PNGs up to 512×512 pixels and 5 MiB, rejects APNG, and caps the SVG output at 1 MiB. Vectorization is image-dependent: a traced SVG is not guaranteed to be smaller than its PNG source. The generated SVG is returned as a separate document.
