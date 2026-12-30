@@ -5,14 +5,25 @@ const { BOT_TOKEN, API_ID, API_HASH, MT_PROTO_SECRET } = process.env;
 const PORT = Number(process.env.PORT || 8080);
 const OWNER_CHANNELS = new Set((process.env.ALLOWED_CHANNELS || '').split(',').map(x => x.trim()).filter(Boolean));
 
-if (!BOT_TOKEN || !API_ID || !API_HASH || !MT_PROTO_SECRET || OWNER_CHANNELS.size === 0) {
-  throw new Error('Missing required scheduler environment variables, including ALLOWED_CHANNELS');
+const parsedApiId = Number(API_ID);
+if (!BOT_TOKEN || !Number.isSafeInteger(parsedApiId) || parsedApiId <= 0 || !API_HASH ||
+    !MT_PROTO_SECRET || MT_PROTO_SECRET.length < 32 || OWNER_CHANNELS.size === 0) {
+  throw new Error('Missing or invalid scheduler environment variables; API_ID must be positive, MT_PROTO_SECRET at least 32 characters, and ALLOWED_CHANNELS non-empty');
 }
 
-const tg = new TelegramClient({ apiId: Number(API_ID), apiHash: API_HASH, storage: process.env.SESSION_STORAGE || './data/emoji-world-mtproto' });
+const tg = new TelegramClient({
+  apiId: parsedApiId,
+  apiHash: API_HASH,
+  storage: process.env.SESSION_STORAGE || '/app/data/emoji-world-mtproto',
+});
 let ready;
 async function getClient() {
-  if (!ready) ready = tg.start({ botToken: BOT_TOKEN });
+  if (!ready) {
+    ready = tg.start({ botToken: BOT_TOKEN }).catch((error) => {
+      ready = undefined;
+      throw error;
+    });
+  }
   await ready;
   return tg;
 }
@@ -88,5 +99,30 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, '0.0.0.0');
-process.on('SIGTERM', async () => { server.close(); try { await tg.close(); } finally { process.exit(0); } });
+server.requestTimeout = 20_000;
+server.headersTimeout = 25_000;
+server.keepAliveTimeout = 5_000;
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`Emoji World MTProto scheduler listening on port ${PORT}`);
+});
+
+let shuttingDown = false;
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`Received ${signal}; shutting down gracefully`);
+  const closed = new Promise((resolve) => server.close(resolve));
+  const forceExit = setTimeout(() => process.exit(1), 10_000);
+  forceExit.unref();
+  try {
+    await closed;
+    if (ready) await tg.destroy();
+    clearTimeout(forceExit);
+    process.exit(0);
+  } catch (error) {
+    console.error('Graceful shutdown failed:', error);
+    process.exit(1);
+  }
+}
+process.once('SIGTERM', () => void shutdown('SIGTERM'));
+process.once('SIGINT', () => void shutdown('SIGINT'));
