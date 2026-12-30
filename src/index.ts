@@ -2225,7 +2225,7 @@ export class UserSession extends DurableObject<Env> {
         const fallbackIcon = typeof savedFallback === "string" && savedFallback
           ? savedFallback
           : (selectedThemeIcon?.emoji ?? automaticThemeIcon?.emoji ?? "");
-        const label = iconId ? (fallbackIcon ? stripMatchingEmojiFallback(rawLabel, fallbackIcon) : stripLeadingEmojiFallback(rawLabel)) : rawLabel;
+        const label = iconId ? stripLeadingEmojiFallback(rawLabel) : rawLabel;
         const configuredStyle = config["inline_style_" + key];
         const candidateStyle = typeof configuredStyle === "string" ? configuredStyle : suppliedStyle;
         const style = typeof candidateStyle === "string" && ["primary", "success", "danger"].includes(candidateStyle) ? candidateStyle : "";
@@ -2365,7 +2365,7 @@ export class UserSession extends DurableObject<Env> {
         ? String(config["emoji_menu_fallback_" + key]) : "";
       const fallbackText = iconId && fallbackIcon ? fallbackIcon + " " + configuredText : configuredText;
       return {
-        text: iconId ? (fallbackIcon ? stripMatchingEmojiFallback(configuredText, fallbackIcon) : stripLeadingEmojiFallback(configuredText)) : configuredText,
+        text: iconId ? stripLeadingEmojiFallback(configuredText) : configuredText,
         fallbackText,
         style: typeof config["menu_style_" + key] === "string"
           ? (["primary", "success", "danger"].includes(String(config["menu_style_" + key])) ? String(config["menu_style_" + key]) : undefined)
