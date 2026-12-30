@@ -51,6 +51,7 @@ export type Session =
   | { state: "idle" }
   | { state: "awaiting_title" }
   | { state: "collecting"; title: string; stickers: CollectedSticker[] }
+  | { state: "extracting"; packName: string; stickers: CollectedSticker[]; nextIndex: number; failed: number }
   | {
       state: "processing";
       title: string;
