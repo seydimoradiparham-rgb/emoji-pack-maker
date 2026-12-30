@@ -2152,7 +2152,7 @@ export class UserSession extends DurableObject<Env> {
           Number.isInteger((entity as any).length) &&
           typeof (entity as any).custom_emoji_id === "string")
       : [];
-    type MenuButton = { text: string; fallbackText: string; style: string; icon_custom_emoji_id?: string };
+    type MenuButton = { text: string; fallbackText: string; style?: string; icon_custom_emoji_id?: string };
     const menuButton = (fallback: string, key: string, defaultStyle: string): MenuButton => {
       const iconId = typeof config["emoji_menu_" + key] === "string" && config["emoji_menu_" + key]
         ? String(config["emoji_menu_" + key]) : "";
@@ -2164,7 +2164,9 @@ export class UserSession extends DurableObject<Env> {
       return {
         text: iconId ? stripLeadingEmojiFallback(configuredText) : configuredText,
         fallbackText,
-        style: typeof config["menu_style_" + key] === "string" ? String(config["menu_style_" + key]) : defaultStyle,
+        style: typeof config["menu_style_" + key] === "string"
+          ? (["primary", "success", "danger"].includes(String(config["menu_style_" + key])) ? String(config["menu_style_" + key]) : undefined)
+          : defaultStyle,
         ...(iconId ? { icon_custom_emoji_id: iconId } : {}),
       };
     };
