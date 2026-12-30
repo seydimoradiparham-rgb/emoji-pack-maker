@@ -45,3 +45,11 @@ export function isTgs(message: TelegramMessage): {
   }
   return null;
 }
+
+
+export function parseStickerSetName(input: string): string | null {
+  const value = input.trim();
+  const match = value.match(/^(?:https?:\/\/)?(?:www\.)?t\.me\/(?:addemoji|addstickers)\/([A-Za-z0-9_]{1,64})(?:[/?#].*)?$/i);
+  const name = match ? match[1] : value;
+  return /^[A-Za-z0-9_]{1,64}$/.test(name) ? name : null;
+}
