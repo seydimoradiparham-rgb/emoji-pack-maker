@@ -250,7 +250,7 @@ export class UserSession extends DurableObject<Env> {
         session.nextIndex += 1;
         const owner = await this.storage.get<number>("ownerId");
         if (session.nextIndex >= session.stickers.length) {
-          if (owner) await this.send(owner, `🟢 استخراج تمام شد.\\nارسال موفق: ${session.stickers.length - session.failed}\\nناموفق: ${session.failed}`);
+          if (owner) await this.send(owner, `🟢 استخراج تمام شد.\nارسال موفق: ${session.stickers.length - session.failed}\nناموفق: ${session.failed}`);
           await this.storage.put("session", { state: "idle" } satisfies Session);
           await this.storage.deleteAlarm();
         } else {
@@ -872,7 +872,7 @@ export class UserSession extends DurableObject<Env> {
         if (parsed.protocol !== "https:") throw new Error("Studio URL must use HTTPS");
         await telegram(this.env.BOT_TOKEN, "sendMessage", {
           chat_id: userId,
-          text: "🧩 Emoji World Studio\\nایموجی را طراحی کن؛ سپس گزینه ارسال فایل TGS به بات را بزن تا فایل اصلی جداگانه همین‌جا برایت ارسال شود.",
+          text: "🧩 Emoji World Studio\nایموجی را طراحی کن؛ سپس گزینه ارسال فایل TGS به بات را بزن تا فایل اصلی جداگانه همین‌جا برایت ارسال شود.",
           reply_markup: { inline_keyboard: [[{ text: "🎨 باز کردن Emoji World Studio", web_app: { url: parsed.toString() } }]] },
         });
       } catch {
@@ -1212,7 +1212,7 @@ export class UserSession extends DurableObject<Env> {
     if (job.nextIndex % 10 === 0 && owner) await this.send(owner, `📤 استخراج پک… ${job.nextIndex}/${job.stickers.length}`);
     if (job.nextIndex < job.stickers.length) await this.storage.setAlarm(Date.now() + 900);
     else {
-      if (owner) await this.send(owner, `🟢 استخراج تمام شد.\\nارسال موفق: ${job.stickers.length - job.failed}\\nناموفق: ${job.failed}\\nفایل‌ها جداگانه ارسال شدند و ZIP نشده‌اند.`);
+      if (owner) await this.send(owner, `🟢 استخراج تمام شد.\nارسال موفق: ${job.stickers.length - job.failed}\nناموفق: ${job.failed}\nفایل‌ها جداگانه ارسال شدند و ZIP نشده‌اند.`);
       await this.storage.put("session", { state: "idle" } satisfies Session);
       await this.storage.deleteAlarm();
     }
