@@ -1522,7 +1522,7 @@ export class UserSession extends DurableObject<Env> {
     const archive = createTgsZip(files);
     const form = new FormData();
     form.set("chat_id", String(owner));
-    form.set("document", new File([archive], job.packName + ".zip", { type: "application/zip" }));
+    form.set("document", new File([archive.slice().buffer as ArrayBuffer], job.packName + ".zip", { type: "application/zip" }));
     const response = await fetch(`https://api.telegram.org/bot${this.env.BOT_TOKEN}/sendDocument`, { method: "POST", body: form });
     const result = await response.json() as { ok?: boolean; description?: string };
     if (!response.ok || !result.ok) throw new TelegramApiError(result.description ?? "ZIP delivery failed", undefined, response.status === 429 || response.status >= 500);
