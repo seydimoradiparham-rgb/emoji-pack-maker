@@ -2123,6 +2123,8 @@ export class UserSession extends DurableObject<Env> {
     } catch {
       // Built-in labels remain usable if config storage is temporarily unavailable.
     }
+    const themePack = await this.storage.get<{items?:Array<{id:string;emoji:string}>}>("themePack");
+    const themeItems = themePack?.items ?? [];
     const primaryRows: Array<Array<Record<string, unknown>>> = [];
     const fallbackRows: Array<Array<Record<string, unknown>>> = [];
     for (const row of rows) {
@@ -2131,11 +2133,13 @@ export class UserSession extends DurableObject<Env> {
       for (const spec of row) {
         const { key, text, fallbackText, icon_custom_emoji_id: suppliedIcon, style: suppliedStyle, ...action } = spec;
         const configuredText = config["inline_text_" + key];
-        const label = typeof configuredText === "string" && configuredText.length ? configuredText : text;
+        const rawLabel = typeof configuredText === "string" && configuredText.length ? configuredText : text;
         const configuredIcon = config["inline_emoji_" + key];
-        const iconId = typeof configuredIcon === "string" && configuredIcon ? configuredIcon : (typeof suppliedIcon === "string" ? suppliedIcon : "");
+        const automaticThemeIcon = themeItems.find(item => item.id && item.emoji && text.startsWith(item.emoji));
+        const iconId = typeof configuredIcon === "string" && configuredIcon ? configuredIcon : (typeof suppliedIcon === "string" ? suppliedIcon : (automaticThemeIcon?.id ?? ""));
+        const label = iconId ? stripLeadingEmojiFallback(rawLabel) : rawLabel;
         const savedFallback = config["inline_emoji_fallback_" + key];
-        const fallbackIcon = typeof savedFallback === "string" && savedFallback ? savedFallback : "";
+        const fallbackIcon = typeof savedFallback === "string" && savedFallback ? savedFallback : (automaticThemeIcon?.emoji ?? "");
         const configuredStyle = config["inline_style_" + key];
         const candidateStyle = typeof configuredStyle === "string" ? configuredStyle : suppliedStyle;
         const style = typeof candidateStyle === "string" && ["primary", "success", "danger"].includes(candidateStyle) ? candidateStyle : "";
