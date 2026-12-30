@@ -106,7 +106,22 @@ function decorateMessagePayload(payload: Record<string, unknown>, items: ThemeEm
         from = end;
       }
     }
-    if (additions.length) next[entityField] = [...existing, ...additions].sort((a, b) => Number(a.offset) - Number(b.offset));
+    if (additions.length) {
+      next[entityField] = [...existing, ...additions].sort((a, b) => Number(a.offset) - Number(b.offset));
+    } else if (!existing.length) {
+      // Give otherwise emoji-free bot messages a contextual Premium marker.
+      // The glyph and its entity are inserted together, so no duplicate remains.
+      const semantic = semanticThemeMatch(content, items);
+      if (semantic) {
+        next[contentField] = semantic.emoji + " " + content;
+        next[entityField] = [{
+          type: "custom_emoji",
+          offset: 0,
+          length: semantic.emoji.length,
+          custom_emoji_id: semantic.id,
+        }];
+      }
+    }
   }
 
   const markup = payload.reply_markup;
@@ -173,7 +188,7 @@ export async function telegram<T>(
   const themeableMethods = new Set([
     "sendMessage", "editMessageText", "editMessageCaption",
     "sendPhoto", "sendVideo", "sendAnimation", "sendDocument",
-    "sendAudio", "sendVoice", "sendVideoNote",
+    "sendAudio", "sendVoice", "sendVideoNote", "sendRichMessage", "sendWidget",
   ]);
   if (themeableMethods.has(method)) {
     const items = await getThemeEmojiItems(token);
