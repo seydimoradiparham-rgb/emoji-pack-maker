@@ -144,3 +144,19 @@ export async function analyzeTgsPayload(bytes: Uint8Array): Promise<TgsAnalysis>
 export function normalizeMenuLabel(value: string): string {
   return value.normalize("NFKC").toLocaleLowerCase("fa").replace(/[^a-z0-9\u0600-\u06FF]/gi, "");
 }
+
+/** Parse a whole-pack or one/many numbered sticker selection. Returns zero-based indices. */
+export function parseStickerSelection(input: string, total: number): number[] | null {
+  if (!Number.isInteger(total) || total < 1 || total > 200) return null;
+  const normalized = input.trim().toLocaleLowerCase("fa").replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)));
+  if (["all", "همه", "کل", "کل پک", "همه پک"].includes(normalized)) return Array.from({ length: total }, (_, index) => index);
+  if (!/^[0-9۰-۹\s,،؛;\-]+$/.test(input.trim())) return null;
+  const result = new Set<number>();
+  for (const raw of input.split(/[,،؛;\s]+/).filter(Boolean)) {
+    const part = raw.replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)));
+    const range = part.match(/^(\d+)-(\d+)$/);
+    if (range) { const start = Number(range[1]); const end = Number(range[2]); if (start < 1 || end < start || end > total || end - start > 199) return null; for (let value = start; value <= end; value++) result.add(value - 1); }
+    else { if (!/^\d+$/.test(part)) return null; const value = Number(part); if (value < 1 || value > total) return null; result.add(value - 1); }
+  }
+  return result.size ? [...result].sort((a, b) => a - b) : null;
+}
