@@ -133,12 +133,17 @@ document.getElementById('f').addEventListener('submit',async e=>{e.preventDefaul
       try {
         const body = await request.json() as { secret?: unknown };
         if (typeof body.secret !== "string" || body.secret !== env.WEBHOOK_SECRET) {
-          return Response.json({ ok: false, error: "Secret did not match" }, { status: 401 });
+          return Response.json({ ok: false, error: "Secret did not match. Paste the exact WEBHOOK_SECRET value from Cloudflare." }, { status: 401 });
+        }
+        // Telegram only accepts this restricted character set for webhook secrets.
+        if (env.WEBHOOK_SECRET.length < 1 || env.WEBHOOK_SECRET.length > 256 || !/^[A-Za-z0-9_-]+$/.test(env.WEBHOOK_SECRET)) {
+          return Response.json({ ok: false, error: "WEBHOOK_SECRET must be 1–256 characters and contain only A–Z, a–z, 0–9, _ or -." }, { status: 400 });
         }
         await telegram<boolean>(env.BOT_TOKEN, "setWebhook", {
           url: `${url.origin}/webhook`,
           secret_token: env.WEBHOOK_SECRET,
           allowed_updates: ["message", "edited_message", "callback_query"],
+          drop_pending_updates: false,
         });
         const access = env.ACCESS.get(env.ACCESS.idFromName("global"));
         await access.fetch("https://access.internal/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorId: OWNER_ID, patch: { worker_origin: url.origin } }) });
@@ -231,6 +236,18 @@ document.getElementById('f').addEventListener('submit',async e=>{e.preventDefaul
     if (!accessResult.allowed) {
       if (message?.text?.trim().startsWith("/start")) await telegram(env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "⛔ دسترسی شما به این بات فعال نیست." });
       return Response.json({ ok: true, denied: true });
+    }
+
+    // Remember the verified webhook's public HTTPS origin. This lets the owner
+    // open setup and Studio directly from Telegram without copying the Worker URL.
+    const currentConfigResponse = await access.fetch("https://access.internal/config");
+    const currentConfigData = await currentConfigResponse.json() as { config?: Record<string, unknown> };
+    if (currentConfigData.config?.worker_origin !== url.origin) {
+      await access.fetch("https://access.internal/config", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ actorId: OWNER_ID, patch: { worker_origin: url.origin } }),
+      });
     }
 
     const id = env.SESSIONS.idFromName(String(userId));
@@ -1307,6 +1324,26 @@ export class UserSession extends DurableObject<Env> {
       return;
     }
 
+
+    if (command === "/setup") {
+      if (userId !== OWNER_ID) { await this.send(userId, "⛔ راه‌اندازی فقط در اختیار مالک بات است."); return; }
+      const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+      const configResponse = await access.fetch("https://access.internal/config");
+      const configData = await configResponse.json() as { config?: Record<string, unknown> };
+      const origin = typeof configData.config?.worker_origin === "string" ? configData.config.worker_origin : "";
+      if (!origin) {
+        await this.send(userId, "🔴 آدرس Worker هنوز ثبت نشده. ابتدا آدرس Worker را در مرورگر باز کن و مسیر /setup را اجرا کن؛ بعد از اولین پیام موفق به بات، این دستور هم فعال می‌شود.");
+        return;
+      }
+      try {
+        const parsed = new URL(origin);
+        if (parsed.protocol !== "https:") throw new Error("HTTPS required");
+        await this.sendInlineMessage(userId, "⚙️ راه‌اندازی Emoji World\nاز این صفحه وبهوک بات را به همین Worker وصل یا دوباره تنظیم کن. مقدار WEBHOOK_SECRET را از Secrets در Cloudflare بردار؛ آن را داخل چت بات نفرست.", [[{ key: "setup_open_page", text: "🔐 باز کردن صفحه راه‌اندازی", url: parsed.origin + "/setup" }]]);
+      } catch {
+        await this.send(userId, "🔴 آدرس Worker ذخیره‌شده معتبر نیست. مسیر /setup را از دامنه اصلی Worker باز کن.");
+      }
+      return;
+    }
 
     if (command === "/setstudiohtml") {
       if (!await isAuthorizedAdmin(this.env, userId)) { await this.send(userId, "⛔ فقط مدیران تأییدشده."); return; }
