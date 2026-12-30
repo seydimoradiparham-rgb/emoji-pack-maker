@@ -6,6 +6,32 @@ import { AccessControl, OWNER_ID } from "./access.ts";
 
 export { AccessControl };
 
+async function verifyWebAppUser(initData: string, token: string): Promise<number | null> {
+  if (!initData || initData.length > 12_000) return null;
+  const params = new URLSearchParams(initData);
+  const suppliedHash = params.get("hash");
+  const authDate = Number(params.get("auth_date"));
+  const userRaw = params.get("user");
+  if (!suppliedHash || !/^[a-f0-9]{64}$/i.test(suppliedHash) || !Number.isInteger(authDate) || !userRaw) return null;
+  const now = Math.floor(Date.now() / 1000);
+  if (authDate > now + 30 || now - authDate > 300) return null;
+  params.delete("hash");
+  params.delete("signature");
+  const checkString = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => k + "=" + v).join("\\n");
+  const encoder = new TextEncoder();
+  const secretKey = await crypto.subtle.importKey("raw", encoder.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const secret = await crypto.subtle.sign("HMAC", secretKey, encoder.encode(token));
+  const validationKey = await crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const digest = new Uint8Array(await crypto.subtle.sign("HMAC", validationKey, encoder.encode(checkString)));
+  const calculated = [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
+  if (calculated !== suppliedHash.toLowerCase()) return null;
+  try {
+    const user = JSON.parse(userRaw) as { id?: unknown };
+    return Number.isSafeInteger(user.id) && typeof user.id === "number" && user.id > 0 ? user.id : null;
+  } catch { return null; }
+}
+
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -94,6 +120,50 @@ document.getElementById('f').addEventListener('submit',async e=>{e.preventDefaul
         return Response.json({ ok: true });
       } catch {
         return Response.json({ ok: false, error: "Telegram webhook setup failed. Check the bot token and try again." }, { status: 502 });
+      }
+    }
+
+
+    // Studio sends the original TGS bytes to the user's private bot chat.
+    // Telegram receives a normal .tgs document, never a ZIP or re-encoded file.
+    if (request.method === "POST" && url.pathname === "/api/studio/send-tgs") {
+      if (!env.BOT_TOKEN) return Response.json({ ok: false, error: "Bot is not configured" }, { status: 503 });
+      const length = Number(request.headers.get("content-length") ?? 0);
+      if (length > 160 * 1024) return Response.json({ ok: false, error: "Request too large" }, { status: 413 });
+      try {
+        const form = await request.formData();
+        const initData = form.get("initData");
+        const upload = form.get("file");
+        if (typeof initData !== "string" || !(upload instanceof File)) {
+          return Response.json({ ok: false, error: "initData and a TGS file are required" }, { status: 400 });
+        }
+        const userId = await verifyWebAppUser(initData, env.BOT_TOKEN);
+        if (!userId) return Response.json({ ok: false, error: "Telegram session is invalid or expired" }, { status: 401 });
+        const access = env.ACCESS.get(env.ACCESS.idFromName("global"));
+        const permission = await access.fetch("https://access.internal/check?userId=" + userId);
+        const accessResult = await permission.json() as { allowed?: boolean };
+        if (!accessResult.allowed) return Response.json({ ok: false, error: "Bot access is not enabled for this account" }, { status: 403 });
+        if (upload.size < 3 || upload.size > 64 * 1024 || !upload.name.toLowerCase().endsWith(".tgs")) {
+          return Response.json({ ok: false, error: "Only TGS files up to 64 KiB are accepted" }, { status: 400 });
+        }
+        const bytes = new Uint8Array(await upload.arrayBuffer());
+        if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) {
+          return Response.json({ ok: false, error: "The uploaded file is not a valid gzip-based TGS payload" }, { status: 400 });
+        }
+        const safeName = upload.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80);
+        const telegramForm = new FormData();
+        telegramForm.set("chat_id", String(userId));
+        telegramForm.set("document", new File([bytes], safeName, { type: "application/x-tgsticker" }));
+        const telegramResponse = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendDocument`, { method: "POST", body: telegramForm });
+        const telegramBody = await telegramResponse.json() as { ok?: boolean; result?: { message_id?: number }; description?: string };
+        if (!telegramResponse.ok || !telegramBody.ok) {
+          return Response.json({ ok: false, error: "Telegram could not deliver the TGS file", detail: telegramBody.description ?? "Telegram API error" }, { status: 502 });
+        }
+        return Response.json({ ok: true, delivered: true, fileName: safeName, messageId: telegramBody.result?.message_id }, {
+          headers: { "cache-control": "no-store", "referrer-policy": "no-referrer" },
+        });
+      } catch {
+        return Response.json({ ok: false, error: "Could not process or deliver the TGS file" }, { status: 400 });
       }
     }
 
@@ -775,14 +845,37 @@ export class UserSession extends DurableObject<Env> {
       return;
     }
 
+
+    if (command === "/studio") {
+      const studioUrl = this.env.STUDIO_URL;
+      if (!studioUrl) {
+        await this.send(userId, "🧩 اتصال Studio هنوز روی سرور تنظیم نشده است. وقتی آدرس HTTPS نسخه مینی‌اپ روی Worker تنظیم شود، از همین‌جا باز می‌شود.");
+        return;
+      }
+      try {
+        const parsed = new URL(studioUrl);
+        if (parsed.protocol !== "https:") throw new Error("Studio URL must use HTTPS");
+        await telegram(this.env.BOT_TOKEN, "sendMessage", {
+          chat_id: userId,
+          text: "🧩 Emoji World Studio\\nایموجی را طراحی کن؛ سپس گزینه ارسال فایل TGS به بات را بزن تا فایل اصلی جداگانه همین‌جا برایت ارسال شود.",
+          reply_markup: { inline_keyboard: [[{ text: "🎨 باز کردن Emoji World Studio", web_app: { url: parsed.toString() } }]] },
+        });
+      } catch {
+        await this.send(userId, "🔴 آدرس Studio معتبر نیست؛ فقط آدرس HTTPS قابل استفاده است.");
+      }
+      return;
+    }
+
     if (command === "/help") {
       const helpText = [
-        "📚 راهنمای Emoji Pack Maker", "",
+        "📚 راهنمای Emoji World", "",
+        "/studio — بازکردن Studio و دریافت فایل TGS مستقیم در همین چت.",
         "➕ ساخت پک ایموجی",
         "/newpack — شروع ساخت پک جدید؛ سپس نام پک را بفرست.",
         "ارسال فایل — فایل‌های متحرک TGS را یکی‌یکی بفرست (۱ تا ۲۰۰ فایل).",
         "/status — دیدن تعداد فایل‌ها و وضعیت ساخت پک",
         "/done — پایان دریافت فایل‌ها و شروع ساخت پک",
+        "فایل‌های خروجی Studio هم به‌صورت TGS مستقل ارسال می‌شوند؛ برای ساخت پک ابتدا /newpack را بزن و سپس فایل‌ها را جمع‌آوری کن.",
         "/cancel — لغو عملیات فعلی و پاک‌کردن فایل‌های جمع‌آوری‌شده",
         "", "ℹ️ راهنمای بیشتر",
         "/help — نمایش این راهنما",
