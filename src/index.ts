@@ -374,7 +374,7 @@ export class UserSession extends DurableObject<Env> {
         const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global")); const response = await access.fetch("https://access.internal/config"); const {config} = await response.json() as {config:Record<string,unknown>};
         if (group === "post") { const draft = await this.storage.get<{text:string;entities?:Array<{type:string;offset:number;length:number;custom_emoji_id?:string}>;buttons:Array<{text:string;url:string}>}>("channelDraft"); if (!draft) { await this.send(userId,"اول با /post یک پیش‌نویس بساز."); return; } await this.storage.put("editorState",{target:"post",field:"post_text"}); await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id}); await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"نسخه فعلی پست:\n\n"+draft.text+"\n\nویرایش یکجای پست و دکمه‌ها: متن پست را بنویس؛ سپس یک خط ---BUTTONS--- و در خط‌های بعدی هر دکمه را به شکل «عنوان | https://example.com» وارد کن. ایموجی پریمیوم را مستقیم داخل عنوان دکمه بگذار. بدون بخش دکمه هم فقط متن پست را بفرست."}); return; }
         const menu = group === "menus"; const textKey = menu ? "menu_text_" + key : "text_" + key; const emojiKey = menu ? "emoji_menu_" + key : "emoji_" + key;
-        const fallback:Record<string,string> = {welcome:"✨ به Emoji World خوش اومدی!\n\nاز دکمه‌های منو برای شروع استفاده کن.",ask_title:"اسم پک رو بفرست. عنوان باید بین ۱ تا ۶۴ کاراکتر باشه.",invalid_title:"عنوان نامعتبره؛ یک عنوان ۱ تا ۶۴ کاراکتری بفرست.",collecting:"حالا فایل‌های TGS رو بفرست؛ برای پایان از دکمه «پایان ساخت پک» استفاده کن.",idle_prompt:"برای شروع از دکمه‌های منوی پایین استفاده کن.",newpack:"🧩 ساخت پک ایموجی",getpack:"📥 دانلود پک",mergepack:"🔗 ادغام پک منبع",getsticker:"🎞 دریافت فایل TGS",analyzetgs:"🔎 تحلیل فایل TGS",mypacks:"🗂 پک‌های من",stats:"📊 آمار من",status:"📈 وضعیت عملیات",done:"✅ پایان ساخت پک",cancel:"❌ لغو عملیات",help:"❔ راهنما"};
+        const fallback:Record<string,string> = {welcome:"✨ به Emoji World خوش اومدی!\n\nاز دکمه‌های منو برای شروع استفاده کن.",ask_title:"اسم پک رو بفرست. عنوان باید بین ۱ تا ۶۴ کاراکتر باشه.",invalid_title:"عنوان نامعتبره؛ یک عنوان ۱ تا ۶۴ کاراکتری بفرست.",collecting:"حالا فایل‌های TGS رو بفرست؛ برای پایان از دکمه «پایان ساخت پک» استفاده کن.",idle_prompt:"برای شروع از دکمه‌های منوی پایین استفاده کن.",newpack:"🧩 ساخت پک ایموجی",getpack:"📥 دانلود پک",mergepack:"🔗 ادغام پک منبع",getsticker:"🎞 دریافت فایل TGS",analyzetgs:"🔎 تحلیل فایل TGS",convertpack:"🎭 تبدیل پک ایموجی به استیکر",mypacks:"🗂 پک‌های من",stats:"📊 آمار من",status:"📈 وضعیت عملیات",done:"✅ پایان ساخت پک",cancel:"❌ لغو عملیات",help:"❔ راهنما"};
         const current = typeof config[textKey] === "string" && config[textKey] ? String(config[textKey]) : fallback[key]; const emoji = typeof config[emojiKey] === "string" && config[emojiKey] ? String(config[emojiKey]) : "تنظیم نشده"; const style = typeof config["menu_style_" + key] === "string" ? String(config["menu_style_" + key]) : "primary";
         await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id});
         await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"نسخه فعلی:\n\n"+current+(menu ? "\nرنگ دکمه: "+style : "")+"\n\nمتن را همراه ایموجی(های) سفارشی پریمیوم در یک پیام بفرست. ایموجی را مستقیماً از پنل ایموجی تلگرام انتخاب کن؛ نیازی به شناسه نیست.",reply_markup:{inline_keyboard:[[ {text:"✏️ ویرایش متن + ایموجی",callback_data:"editor:field:"+(menu?"menu_label:":"message_text:")+key} ],...(menu ? [[{text:"🎨 رنگ دکمه",callback_data:"editor:field:menu_style:"+key}]] : []),[{text:"↩️ برگشت",callback_data:"editor:"+group}]]}}); return;
@@ -454,6 +454,7 @@ export class UserSession extends DurableObject<Env> {
         newpack: ["ساخت پک ایموجی", "ساخت پک جدید", "ساخت پک", "پک جدید"],
         getpack: ["دانلود پک", "دریافت پک", "دریافت پک به فایل tgs"],
         mergepack: ["ادغام پک", "ادغام پک منبع"],
+        convertpack: ["تبدیل پک ایموجی به استیکر", "تبدیل پک به استیکر"],
         getsticker: ["دریافت فایل tgs", "دریافت tgs از استیکر"],
         analyzetgs: ["تحلیل فایل tgs", "بررسی فایل tgs"],
         mypacks: ["پک های من", "پک‌های من"],
@@ -496,7 +497,7 @@ export class UserSession extends DurableObject<Env> {
         }
       }
     }
-    const pendingInput = await this.storage.get<{ kind: "getpack" | "mergepack" }>("pendingInput");
+    const pendingInput = await this.storage.get<{ kind: "getpack" | "mergepack" | "convertpack" }>("pendingInput");
     if (pendingInput && text && !command) {
       await this.storage.delete("pendingInput");
       command = "/" + pendingInput.kind;
@@ -671,7 +672,7 @@ export class UserSession extends DurableObject<Env> {
       if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
       const parts = text.slice(text.indexOf(" ") + 1).split("|").map((part) => part.trim());
       const [key, label, emojiId, style] = parts;
-      if (!key || !["newpack", "getpack", "mergepack", "getsticker", "analyzetgs", "mypacks", "stats", "status", "done", "cancel", "help"].includes(key) || !label || label.length > 64 || (emojiId && !/^\d{5,30}$/.test(emojiId)) || (style && !["primary", "success", "danger"].includes(style))) {
+      if (!key || !["newpack", "getpack", "mergepack", "getsticker", "analyzetgs", "convertpack", "mypacks", "stats", "status", "done", "cancel", "help"].includes(key) || !label || label.length > 64 || (emojiId && !/^\d{5,30}$/.test(emojiId)) || (style && !["primary", "success", "danger"].includes(style))) {
         await this.send(userId, "فرمت یکپارچه: /editmenu menu_key | عنوان دکمه | CUSTOM_EMOJI_ID اختیاری | primary/success/danger اختیاری");
         return;
       }
@@ -1039,6 +1040,110 @@ export class UserSession extends DurableObject<Env> {
       return;
     }
 
+    if (command === "/tosticker") {
+      const ids = (message.entities ?? [])
+        .filter((entity) => entity.type === "custom_emoji" && typeof entity.custom_emoji_id === "string")
+        .map((entity) => entity.custom_emoji_id as string);
+      if (ids.length !== 1) {
+        await this.send(userId, "برای تبدیل یک ایموجی، دستور /tosticker را همراه دقیقاً یک ایموجی سفارشی متحرک در همان پیام بفرست.");
+        return;
+      }
+      try {
+        const [source] = await telegram<Array<{ file_id:string; is_animated?:boolean; is_video?:boolean; emoji?:string }>>(
+          this.env.BOT_TOKEN, "getCustomEmojiStickers", { custom_emoji_ids: ids },
+        );
+        if (!source || !source.is_animated || source.is_video) {
+          await this.send(userId, "این ایموجی از نوع TGS متحرک نیست؛ فعلاً تبدیل مستقیم فقط برای ایموجی‌های TGS پشتیبانی می‌شود.");
+          return;
+        }
+        const file = await telegram<{file_path?:string}>(this.env.BOT_TOKEN, "getFile", { file_id: source.file_id });
+        if (!file.file_path) throw new Error("Telegram مسیر فایل را برنگرداند.");
+        const downloaded = await fetch("https://api.telegram.org/file/bot" + this.env.BOT_TOKEN + "/" + file.file_path);
+        if (!downloaded.ok) throw new Error("دانلود فایل ایموجی ناموفق بود.");
+        const bytes = await downloaded.arrayBuffer();
+        const header = new Uint8Array(bytes.slice(0, 2));
+        if (bytes.byteLength < 3 || bytes.byteLength > 64 * 1024 || header[0] !== 0x1f || header[1] !== 0x8b) {
+          throw new Error("فایل ایموجی، TGS معتبر نیست یا از ۶۴ کیلوبایت بزرگ‌تر است.");
+        }
+        const form = new FormData();
+        form.set("chat_id", String(userId));
+        form.set("sticker", new File([bytes], "emoji.tgs", { type:"application/x-tgsticker" }));
+        form.set("emoji", source.emoji || "😀");
+        const sent = await fetch("https://api.telegram.org/bot" + this.env.BOT_TOKEN + "/sendSticker", { method:"POST", body:form });
+        const result = await sent.json() as {ok?:boolean;description?:string};
+        if (!sent.ok || !result.ok) throw new Error(result.description || "Telegram نتوانست استیکر را ارسال کند.");
+        await this.send(userId, "🟢 ایموجی به استیکر معمولی تبدیل و ارسال شد.");
+      } catch (error) {
+        await this.send(userId, "🔴 تبدیل ایموجی انجام نشد.\n" + (error instanceof Error ? error.message : "خطای نامشخص"));
+      }
+      return;
+    }
+
+    if (command === "/convertpack") {
+      const argument = text.slice(command.length).trim();
+      if (!argument) {
+        await this.storage.put("pendingInput", { kind:"convertpack" });
+        await this.send(userId, "لینک یا نام پک ایموجی سفارشی را بفرست.\nمثال: https://t.me/addemoji/PackName");
+        return;
+      }
+      const packName = parseStickerSetName(argument);
+      if (!packName) {
+        await this.send(userId, "🔴 لینک یا نام پک معتبر نیست. نمونه: https://t.me/addemoji/PackName");
+        return;
+      }
+      const active = await this.storage.get<Session>("session");
+      if (active && active.state !== "idle") {
+        await this.send(userId, "اول عملیات فعلی را تمام یا لغو کن؛ بعد تبدیل پک را شروع کن.");
+        return;
+      }
+      try {
+        const source = await telegram<TelegramStickerSet>(this.env.BOT_TOKEN, "getStickerSet", { name:packName });
+        if (source.sticker_type !== "custom_emoji") {
+          await this.send(userId, "این لینک مربوط به پک ایموجی سفارشی نیست؛ لینک t.me/addemoji را بفرست.");
+          return;
+        }
+        const animated = (source.stickers ?? []).filter((item) => item.is_animated && !item.is_video);
+        if (!animated.length) {
+          await this.send(userId, "این پک ایموجی TGS متحرک ندارد؛ فعلاً فقط ایموجی‌های TGS به استیکر تبدیل می‌شوند.");
+          return;
+        }
+        const me = await telegram<{id:number;username:string}>(this.env.BOT_TOKEN, "getMe", {});
+        const chunks: Array<Array<{fileId:string;uniqueId:string;emoji:string;fileName:string}>> = [];
+        for (let index = 0; index < animated.length; index += 120) {
+          chunks.push(animated.slice(index, index + 120).map((item, offset) => ({
+            fileId:item.file_id,
+            uniqueId:item.file_unique_id,
+            emoji:item.emoji || "😀",
+            fileName:"emoji-" + String(index + offset + 1).padStart(3, "0") + ".tgs",
+          })));
+        }
+        const jobs: Array<Extract<Session,{state:"processing"}>> = chunks.map((stickers, index) => {
+          const suffix = "_by_" + me.username;
+          const prefix = "ew_" + crypto.randomUUID().replace(/-/g, "").slice(0, 8);
+          const title = (source.title + (chunks.length > 1 ? " (" + (index + 1) + "/" + chunks.length + ")" : " - Stickers")).slice(0, 64);
+          return {
+            state:"processing",
+            title,
+            stickers,
+            setName:(prefix + suffix).slice(0, 64),
+            nextIndex:0,
+            created:false,
+            failed:0,
+            stickerType:"regular",
+            linkType:"addstickers",
+          };
+        });
+        await this.storage.put("ownerId", userId);
+        await this.storage.put("pendingStickerBatches", jobs.slice(1));
+        await this.storage.put("session", jobs[0]);
+        await this.send(userId, "🎭 تبدیل پک شروع شد.\nایموجی‌های قابل تبدیل: " + animated.length + "\nتعداد پک استیکر خروجی: " + jobs.length + "\nهر پک استیکر حداکثر ۱۲۰ مورد دارد. با /status وضعیت را ببین.");
+        await this.storage.setAlarm(Date.now() + 100);
+      } catch (error) {
+        await this.send(userId, "🔴 دریافت یا تبدیل پک ناموفق بود.\n" + (error instanceof Error ? error.message : "خطای نامشخص"));
+      }
+      return;
+    }
+
     if (command === "/getpack" || command === "/extract") {
       const argument = text.slice(command.length).trim();
       if (!argument) {
@@ -1085,6 +1190,8 @@ export class UserSession extends DurableObject<Env> {
         "📥 دانلود پک: دکمه دانلود پک را بزن و لینک یا نام پک عمومی را بفرست؛ فایل‌های TGS جداگانه ارسال می‌شوند.",
         "🔗 ادغام پک: ابتدا ساخت پک را شروع کن، سپس ادغام پک منبع را بزن و لینک پک را وارد کن.",
         "🎞 دریافت TGS: یک استیکر متحرک را مستقیماً در چت بفرست تا فایل اصلی TGS را دریافت کنی.",
+        "🎭 تبدیل یک ایموجی: /tosticker را همراه یک ایموجی سفارشی متحرک در همان پیام بفرست تا به‌صورت استیکر معمولی ارسال شود.",
+        "🎭 تبدیل پک: /convertpack و لینک پک ایموجی را بفرست؛ بات پک استیکر معمولی می‌سازد و پک‌های بزرگ‌تر از ۱۲۰ ایموجی را به چند قسمت تقسیم می‌کند.",
         "🔎 تحلیل TGS: وقتی در حال جمع‌آوری پک نیستی، یک فایل .tgs را به‌صورت سند بفرست تا مشخصات فنی آن بررسی شود.",
         "🗂 پک‌های من و 📊 آمار من: تاریخچه و آمار پک‌های ساخته‌شده را نشان می‌دهند.",
         "همه عملیات‌ها فقط در چت خصوصی و برای کاربران مجاز فعال‌اند."
@@ -1386,7 +1493,7 @@ export class UserSession extends DurableObject<Env> {
           user_id: owner,
           name: job.setName,
           title: job.title,
-          sticker_type: "custom_emoji",
+          sticker_type: job.stickerType ?? "custom_emoji",
           stickers: [{
             sticker: item.fileId,
             format: "animated",
@@ -1496,12 +1603,22 @@ export class UserSession extends DurableObject<Env> {
     userId: number,
   ): Promise<void> {
     const succeeded = job.stickers.length - job.failed;
-    const link = `https://t.me/addemoji/${job.setName}`;
+    const link = `https://t.me/${job.linkType ?? "addemoji"}/${job.setName}`;
     const history = await this.storage.get<Array<{ title: string; name: string; link: string; count: number; createdAt: string }>>("packHistory") ?? [];
     history.push({ title: job.title, name: job.setName, link, count: succeeded, createdAt: new Date().toISOString() });
     await this.storage.put("packHistory", history.slice(-100));
+    const label = job.linkType === "addstickers" ? "پک استیکر معمولی" : "پک ایموجی";
+    const pending = await this.storage.get<Array<Extract<Session,{state:"processing"}>>>("pendingStickerBatches") ?? [];
     await this.send(userId,
-      `پک ایموجی آماده شد! 🎉\n\nعنوان: ${job.title}\nموفق: ${succeeded}\nناموفق: ${job.failed}\n\nلینک پک:\n${link}`);
+      `${label} آماده شد! 🎉\\n\\nعنوان: ${job.title}\\nموفق: ${succeeded}\\nناموفق: ${job.failed}\\n\\nلینک پک:\\n${link}` + (pending.length ? "\\n\\nدر حال آماده‌سازی بخش بعدی…" : ""));
+    if (pending.length) {
+      const next = pending.shift()!;
+      await this.storage.put("pendingStickerBatches", pending);
+      await this.storage.put("session", next);
+      await this.storage.setAlarm(Date.now() + 100);
+      return;
+    }
+    await this.storage.delete("pendingStickerBatches");
     await this.storage.put("session", { state: "idle" } satisfies Session);
     await this.storage.deleteAlarm();
   }
@@ -1604,7 +1721,7 @@ export class UserSession extends DurableObject<Env> {
     };
     const buttons: MenuButton[][] = [
       [menuButton("🧩 ساخت پک ایموجی", "newpack", "success"), menuButton("📥 دانلود پک", "getpack", "primary")],
-      [menuButton("🔗 ادغام پک منبع", "mergepack", "primary"), menuButton("🎞 دریافت فایل TGS", "getsticker", "primary")],
+      [menuButton("🔗 ادغام پک منبع", "mergepack", "primary"), menuButton("🎭 تبدیل پک به استیکر", "convertpack", "primary")],
       [menuButton("🔎 تحلیل فایل TGS", "analyzetgs", "primary"), menuButton("🗂 پک‌های من", "mypacks", "primary")],
       [menuButton("📊 آمار من", "stats", "primary"), menuButton("📈 وضعیت عملیات", "status", "primary")],
       [menuButton("✅ پایان ساخت پک", "done", "success"), menuButton("❌ لغو عملیات", "cancel", "danger")],
