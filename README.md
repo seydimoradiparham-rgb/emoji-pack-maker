@@ -12,7 +12,7 @@ A modular, serverless Telegram bot that collects animated **TGS** files and crea
 4. Press **پایان ساخت پک**.
 5. The bot validates the upload list, creates the pack, adds the remaining items in resumable steps, and returns the `t.me/addemoji/` link.
 
-The button menu includes: create an emoji pack, download a pack as individual TGS files, merge a source pack into the pack being built, receive a TGS file from an animated sticker, inspect personal pack history and stats, check operation status, finish a pack, cancel, and open help. Owner commands: `/admin`, `/allow`, `/deny`, `/users`, `/settext`, `/texts`, `/setemoji`, `/choosechannel`, `/channel`, `/post`, `/button`, `/draft`, `/preview`, `/clearbuttons`, and `/publish`. Each draft supports up to 8 URL buttons.
+The button menu includes: create an emoji pack, download a pack as individual TGS files, merge a source pack into the pack being built, receive a TGS file from an animated sticker, inspect personal pack history and stats, check operation status, finish a pack, cancel, and open help. Owner commands: `/admin`, `/allow`, `/deny`, `/users`, `/promote`, `/demote`, `/admins`, `/settext`, `/texts`, `/setemoji`, `/choosechannel`, `/channel`, `/post`, `/button`, `/draft`, `/preview`, `/clearbuttons`, and `/publish`. Only the owner can promote or demote admins; approved admins can access the Mini App, while owner-only bot configuration remains protected. Each draft supports up to 8 URL buttons.
 
 Owner controls include `/texts` to list editable message keys and `/settext key|message` to customize `welcome`, `ask_title`, `invalid_title`, `collecting`, and `idle_prompt`. `/setemoji key|CUSTOM_EMOJI_ID` stores premium custom emoji IDs for supported message/menu locations.
 
@@ -30,7 +30,7 @@ The bot creates the set with the first valid TGS file, then adds the remaining f
 
 ## Emoji World Studio delivery
 
-Set the optional Worker variable `STUDIO_URL` to the HTTPS URL of the hosted Mini App. Users can open it with `/studio`. The Studio uploads a single `.tgs` file as `multipart/form-data` to `POST /api/studio/send-tgs`, with `initData` and `file` fields. The Worker validates Telegram Web App `initData`, checks the bot access list, accepts gzip-based TGS payloads up to 64 KiB, and sends the exact original bytes to the user's private chat with `sendDocument`. Files are sent individually, never ZIPped. The user can then start `/newpack`, send the received TGS files, and finish with `/done`.
+Set the optional Worker variable `STUDIO_URL` to the HTTPS URL of the hosted Mini App. Users can open it with `/studio`. The Studio HTML is uploaded by the owner from the bot using `/setstudiohtml`; the Worker stores the supplied HTML and serves it at `/studio` only after the Telegram admin gate. The Studio uploads a single `.tgs` file as `multipart/form-data` to `POST /api/studio/send-tgs`, with `initData` and `file` fields. The Worker validates Telegram Web App `initData`, checks the approved-admin list, accepts gzip-based TGS payloads up to 64 KiB, and sends the exact original bytes to the user's private chat with `sendDocument`. Files are sent individually, never ZIPped. The user can then start `/newpack`, send the received TGS files, and finish with `/done`.
 
 ## Architecture
 
@@ -69,7 +69,7 @@ For CLI deployment, secrets can be set with `npx wrangler secret put BOT_TOKEN` 
 
 ## Important implementation notes
 
-- The webhook rejects non-private chats. Only users explicitly added to the access list (plus the owner) can use the bot.
+- The webhook rejects non-private chats. Only users explicitly added to the access list (plus the owner) can use the bot. The owner can grant Mini App admin access with `/promote USER_ID`, remove admin status with `/demote USER_ID`, and list admins with `/admins`.
 - Document uploads must have a `.tgs` filename; animated TGS stickers sent as stickers are also accepted.
 - Duplicate files are ignored using Telegram's `file_unique_id`.
 - Files larger than 64 KiB are rejected before pack creation.
@@ -113,4 +113,4 @@ The owner can send `/editor` to open a guided Telegram inline-keyboard editor. C
 
 ## Emoji World admin security
 
-The Mini App authentication endpoint is `POST /api/admin/verify`. It validates Telegram Web App `initData` with the bot token, rejects sessions older than five minutes, and currently grants access only to the configured owner ID. The static HTML file is not yet hosted by this Worker. Do not publish it on a public repository or expose any admin API before every endpoint has its own server-side authorization check. The uploaded editor HTML still needs dependency review and integration before deployment.
+The Mini App authentication endpoint is `POST /api/admin/verify`. It validates Telegram Web App `initData` with the bot token, rejects sessions older than five minutes, and checks the owner/admin list stored in the Access Durable Object. Every protected upload/download endpoint repeats signature and role verification. The owner uploads or replaces the HTML through `/setstudiohtml`; only approved admins can open `/studio`. The actual owner-supplied HTML has not yet been provided or reviewed, so its UI and feature completeness are not claimed.

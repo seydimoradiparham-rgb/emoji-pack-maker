@@ -54,7 +54,7 @@ export type Session =
   | { state: "awaiting_title" }
   | { state: "awaiting_extract_selection"; packName: string; title: string; stickers: CollectedSticker[] }
   | { state: "collecting"; title: string; stickers: CollectedSticker[] }
-  | { state: "extracting"; packName: string; stickers: CollectedSticker[]; nextIndex: number; failed: number }
+  | { state: "extracting"; packName: string; stickers: CollectedSticker[]; nextIndex: number; failed: number; outputMode?: "individual" | "zip" }
   | {
       state: "processing";
       title: string;
