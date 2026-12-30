@@ -1,7 +1,9 @@
 export type Env = {
   BOT_TOKEN: string;
   WEBHOOK_SECRET: string;
-  STUDIO_URL?: string;\n  MT_PROTO_URL?: string;\n  MT_PROTO_SECRET?: string;
+  STUDIO_URL?: string;
+  MT_PROTO_URL?: string;
+  MT_PROTO_SECRET?: string;
   SESSIONS: DurableObjectNamespace;
   ACCESS: DurableObjectNamespace;
 };
