@@ -939,8 +939,8 @@ export class UserSession extends DurableObject<Env> {
         await this.send(userId, "اول کانال را با /choosechannel انتخاب کن و سپس با /post پیش‌نویس بساز.");
         return;
       }
-      // Telegram Bot API only permits custom-emoji entities and button icons
-      // in private chats, groups and supergroups. Channel posts must use Unicode.
+      // Try to preserve custom emoji entities in channel text. If Telegram rejects
+      // a stale or unsupported custom emoji ID, retry once with plain text.
       const fallbackKeyboard = draft.buttons.length ? {
         inline_keyboard: draft.buttons.map((button) => [{
           text: (button.fallbackEmoji ?? "") + button.text,
@@ -949,14 +949,23 @@ export class UserSession extends DurableObject<Env> {
         }]),
       } : undefined;
       try {
-        await telegram(this.env.BOT_TOKEN, "sendMessage", {
-          chat_id: channel,
-          text: draft.text,
-          disable_web_page_preview: false,
-          ...(fallbackKeyboard ? { reply_markup: fallbackKeyboard } : {}),
-        });
+        const validEntities = (draft.entities ?? []).filter((entity) => entity.type === "custom_emoji" && Number.isInteger(entity.offset) && Number.isInteger(entity.length) && entity.offset >= 0 && entity.length > 0 && entity.offset + entity.length <= draft.text.length && !!entity.custom_emoji_id);
+        let usedCustomEmoji = false;
+        try {
+          await telegram(this.env.BOT_TOKEN, "sendMessage", {
+            chat_id: channel, text: draft.text, disable_web_page_preview: false,
+            ...(validEntities.length ? { entities: validEntities } : {}),
+            ...(fallbackKeyboard ? { reply_markup: fallbackKeyboard } : {}),
+          });
+          usedCustomEmoji = validEntities.length > 0;
+        } catch {
+          await telegram(this.env.BOT_TOKEN, "sendMessage", {
+            chat_id: channel, text: draft.text, disable_web_page_preview: false,
+            ...(fallbackKeyboard ? { reply_markup: fallbackKeyboard } : {}),
+          });
+        }
         await this.storage.delete("channelDraft");
-        await this.send(userId, "🟡 پست منتشر شد. محدودیت رسمی تلگرام: Bot API در پست کانال اجازه نمایش ایموجی سفارشی داخل متن یا آیکون پریمیوم دکمه را نمی‌دهد؛ بنابراین در کانال نسخه معمولی نمایش داده می‌شود.\n\nدر پیش‌نمایش خصوصی بات ممکن است ایموجی پریمیوم دیده شود، اما این به معنی پشتیبانی کانال نیست.");
+        await this.send(userId, usedCustomEmoji ? "🟢 پست منتشر شد؛ ایموجی‌های سفارشی متن نیز ارسال شدند." : "🟢 پست منتشر شد.");
       } catch (error) {
         await this.send(userId, "🔴 انتشار ناموفق بود. بات باید در کانال مدیر و مجوز ارسال پست داشته باشد. خطا: " + (error instanceof Error ? error.message : "unknown"));
       }
