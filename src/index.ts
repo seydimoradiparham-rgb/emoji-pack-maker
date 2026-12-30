@@ -391,7 +391,10 @@ export class UserSession extends DurableObject<Env> {
           ["post_color_none","بدون رنگ"],["post_color_primary","آبی"],["post_color_success","سبز"],["post_color_danger","قرمز"],["post_add_button","➕ افزودن دکمه دیگر"],["post_done","✅ پایان و ذخیره"],["inline_color_none","بدون رنگ"],["inline_color_primary","آبی"],["inline_color_success","سبز"],["inline_color_danger","قرمز"],["menu_color_none","بدون رنگ"],["menu_color_primary","آبی"],["menu_color_success","سبز"],["menu_color_danger","قرمز"],
           ["studio_open","🎨 باز کردن Emoji World Studio"],["admin_editor_open","🧩 باز کردن ویرایشگر حرفه‌ای"],["editor_inline_back","↩️ بازگشت از ویرایشگر Inline"],["picker_remove_icon","🧹 حذف آیکون"],["picker_cancel","↩️ بازگشت از انتخاب ایموجی"],["picker_previous","⬅️ صفحه قبل"],["picker_next","صفحه بعد ➡️"],["post_draft_button_0","دکمه پست ۱"],["post_draft_button_1","دکمه پست ۲"],["post_draft_button_2","دکمه پست ۳"],["post_draft_button_3","دکمه پست ۴"],["post_draft_button_4","دکمه پست ۵"],["post_draft_button_5","دکمه پست ۶"],["post_draft_button_6","دکمه پست ۷"],["post_draft_button_7","دکمه پست ۸"]
         ];
-        const rows = catalog.map(([key,label]) => [{ key: "inline_catalog_" + key, text: label, callback_data: "editor:inpick:" + key }]);
+        const rows: Array<Array<{key:string;text:string;callback_data:string}>> = [];
+        for (let i = 0; i < catalog.length; i += 2) {
+          rows.push(catalog.slice(i, i + 2).map(([key,label]) => ({ key:"inline_catalog_" + key, text:label, callback_data:"editor:inpick:" + key })));
+        }
         rows.push([{ key: "editor_inline_back", text: "↩️ بازگشت", callback_data: "editor:home" }]);
         await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id });
         await this.sendInlineMessage(userId, "🔘 ویرایش دکمه‌های Inline\nهر دکمهٔ زیر را انتخاب کن تا متن، آیکون پریمیوم و رنگش را تغییر بدهی.", rows);
@@ -403,7 +406,16 @@ export class UserSession extends DurableObject<Env> {
         const response = await access.fetch("https://access.internal/config");
         const data = await response.json() as { config?: Record<string, unknown> };
         const config = data.config ?? {};
-        const defaultInlineLabels: Record<string,string> = {editor_home_messages:"💬 پیام‌ها",editor_home_menus:"⌨️ کیبورد معمولی",editor_home_inline:"🔘 دکمه‌های Inline",editor_home_post:"📣 پیش‌نویس پست",editor_pick_messages:"📄 انتخاب پیام",editor_pick_menus:"🧩 انتخاب دکمه",editor_edit_text:"✏️ ویرایش متن",editor_choose_pack_emoji:"🎨 انتخاب ایموجی از پک",editor_button_color:"🌈 رنگ دکمه",admin_add:"➕ افزودن مدیر",admin_remove:"➖ حذف مدیر",admin_home:"↩️ منوی اصلی",post_color_none:"بدون رنگ",post_color_primary:"آبی",post_color_success:"سبز",post_color_danger:"قرمز",post_add_button:"➕ افزودن دکمه دیگر",post_done:"✅ پایان و ذخیره",studio_open:"🎨 باز کردن Emoji World Studio",admin_editor_open:"🧩 باز کردن ویرایشگر حرفه‌ای"};
+        const defaultInlineLabels: Record<string,string> = {
+          editor_home_messages:"💬 پیام‌ها",editor_home_menus:"⌨️ کیبورد معمولی",editor_home_inline:"🔘 دکمه‌های Inline",editor_home_post:"📣 پیش‌نویس پست",
+          editor_pick_messages:"📄 انتخاب پیام",editor_pick_menus:"🧩 انتخاب دکمه",editor_pick_messages_welcome:"👋 خوش‌آمدگویی",editor_pick_messages_ask_title:"🏷 درخواست نام پک",editor_pick_messages_invalid_title:"⚠️ عنوان نامعتبر",editor_pick_messages_collecting:"📥 راهنمای دریافت فایل",editor_pick_messages_idle_prompt:"💡 پیام حالت عادی",
+          editor_pick_menus_newpack:"🧩 ساخت پک",editor_pick_menus_getpack:"📥 دانلود پک",editor_pick_menus_mergepack:"🔗 ادغام پک",editor_pick_menus_getsticker:"🎞 دریافت TGS",editor_pick_menus_analyzetgs:"🔎 تحلیل TGS",editor_pick_menus_convertpack:"🎭 تبدیل به استیکر",editor_pick_menus_mypacks:"🗂 پک‌های من",editor_pick_menus_stats:"📊 آمار",editor_pick_menus_status:"📈 وضعیت",editor_pick_menus_done:"✅ پایان ساخت",editor_pick_menus_cancel:"❌ لغو",editor_pick_menus_help:"❔ راهنما",editor_pick_post_post:"📝 متن پست",
+          editor_edit_text:"✏️ ویرایش متن",editor_choose_pack_emoji:"🎨 انتخاب ایموجی از پک",editor_button_color:"🌈 رنگ دکمه",editor_back:"↩️ بازگشت",editor_inline_back:"↩️ بازگشت از ویرایشگر Inline",
+          admin_add:"➕ افزودن مدیر",admin_remove:"➖ حذف مدیر",admin_home:"↩️ منوی اصلی",post_color_none:"بدون رنگ",post_color_primary:"آبی",post_color_success:"سبز",post_color_danger:"قرمز",post_add_button:"➕ افزودن دکمه دیگر",post_done:"✅ پایان و ذخیره",
+          inline_color_none:"بدون رنگ",inline_color_primary:"آبی",inline_color_success:"سبز",inline_color_danger:"قرمز",menu_color_none:"بدون رنگ",menu_color_primary:"آبی",menu_color_success:"سبز",menu_color_danger:"قرمز",
+          studio_open:"🎨 باز کردن Emoji World Studio",admin_editor_open:"🧩 باز کردن ویرایشگر حرفه‌ای",picker_remove_icon:"🧹 حذف آیکون",picker_cancel:"↩️ بازگشت از انتخاب ایموجی",picker_previous:"⬅️ صفحه قبل",picker_next:"صفحه بعد ➡️",
+          post_draft_button_0:"دکمه پست ۱",post_draft_button_1:"دکمه پست ۲",post_draft_button_2:"دکمه پست ۳",post_draft_button_3:"دکمه پست ۴",post_draft_button_4:"دکمه پست ۵",post_draft_button_5:"دکمه پست ۶",post_draft_button_6:"دکمه پست ۷",post_draft_button_7:"دکمه پست ۸"
+        };
         const current = typeof config["inline_text_" + key] === "string" && config["inline_text_" + key] ? String(config["inline_text_" + key]) : (defaultInlineLabels[key] ?? "متن پیش‌فرض کد");
         const icon = typeof config["inline_emoji_" + key] === "string" && config["inline_emoji_" + key] ? "تنظیم شده" : "ندارد";
         const style = typeof config["inline_style_" + key] === "string" && config["inline_style_" + key] ? String(config["inline_style_" + key]) : "پیش‌فرض";
