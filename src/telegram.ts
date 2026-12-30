@@ -148,7 +148,7 @@ function decorateMessagePayload(payload: Record<string, unknown>, items: ThemeEm
           if (!updatedButton.icon_custom_emoji_id) updatedButton.icon_custom_emoji_id = match.id;
           // Only remove a glyph when that exact glyph was visibly at the start.
           // Semantic matches supply an icon without changing the button wording.
-          if (leadingMatch) updatedButton.text = label.slice(leadingMatch.emoji.length).replace(/^\\s+/, "");
+          if (leadingMatch) updatedButton.text = label.slice(leadingMatch.emoji.length).replace(/^\s+/, "");
         }
         return updatedButton;
       }) : row);
