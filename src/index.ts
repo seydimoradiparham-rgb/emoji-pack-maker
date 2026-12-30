@@ -957,6 +957,7 @@ export class UserSession extends DurableObject<Env> {
         "/studio — بازکردن Studio و دریافت فایل TGS مستقیم در همین چت.",
         "/getpack LINK — استخراج فایل‌های TGS یک پک و ارسال جداگانه.",
         "/mergepack LINK — افزودن ایموجی‌های یک پک به پک در حال ساخت.",
+        "برای دریافت فایل TGS یک ایموجی متحرک، خود استیکر را در چت بات بفرست.",
         "➕ ساخت پک ایموجی",
         "/newpack — شروع ساخت پک جدید؛ سپس نام پک را بفرست.",
         "ارسال فایل — فایل‌های متحرک TGS را یکی‌یکی بفرست (۱ تا ۲۰۰ فایل).",
@@ -1128,6 +1129,29 @@ export class UserSession extends DurableObject<Env> {
         await this.send(userId, `دریافت شد ✅\n${count}/200 فایل TGS`);
       }
       return;
+    }
+
+    if (message.sticker?.is_animated && !message.sticker.is_video) {
+      try {
+        const file = await telegram<{ file_path?: string }>(this.env.BOT_TOKEN, "getFile", { file_id: message.sticker.file_id });
+        if (!file.file_path) throw new Error("مسیر فایل از تلگرام دریافت نشد.");
+        const response = await fetch(\`https://api.telegram.org/file/bot\${this.env.BOT_TOKEN}/\${file.file_path}\`);
+        if (!response.ok) throw new Error("دانلود فایل از تلگرام ناموفق بود.");
+        const bytes = await response.arrayBuffer();
+        if (bytes.byteLength < 3 || bytes.byteLength > 64 * 1024) throw new Error("اندازه فایل خارج از محدوده TGS است.");
+        const header = new Uint8Array(bytes.slice(0, 2));
+        if (header[0] !== 0x1f || header[1] !== 0x8b) throw new Error("فایل دریافتی TGS معتبر نیست.");
+        const form = new FormData();
+        form.set("chat_id", String(userId));
+        form.set("document", new File([bytes], "emoji.tgs", { type: "application/x-tgsticker" }));
+        const sent = await fetch(\`https://api.telegram.org/bot\${this.env.BOT_TOKEN}/sendDocument\`, { method: "POST", body: form });
+        const result = await sent.json() as { ok?: boolean; description?: string };
+        if (!sent.ok || !result.ok) throw new Error(result.description ?? "ارسال فایل ناموفق بود.");
+        return;
+      } catch (error) {
+        await this.send(userId, "🔴 تبدیل استیکر متحرک به فایل TGS انجام نشد.\n" + (error instanceof Error ? error.message : "خطای نامشخص"));
+        return;
+      }
     }
 
     if (text && !command) {
