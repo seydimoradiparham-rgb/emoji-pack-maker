@@ -64,34 +64,11 @@ export default {
         if (typeof body.initData !== "string" || body.initData.length > 12_000) {
           return Response.json({ ok: false, error: "Invalid Telegram session" }, { status: 400 });
         }
-        const params = new URLSearchParams(body.initData);
-        const suppliedHash = params.get("hash");
-        const authDate = Number(params.get("auth_date"));
-        const userRaw = params.get("user");
-        if (!suppliedHash || !/^[a-f0-9]{64}$/i.test(suppliedHash) || !Number.isInteger(authDate) || !userRaw) {
-          return Response.json({ ok: false, error: "Invalid Telegram session" }, { status: 401 });
-        }
-        const now = Math.floor(Date.now() / 1000);
-        if (authDate > now + 30 || now - authDate > 300) {
-          return Response.json({ ok: false, error: "Session expired. Reopen Emoji World from Telegram." }, { status: 401 });
-        }
-        params.delete("hash");
-        params.delete("signature");
-        const checkString = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => k + "=" + v).join("\n");
-        const encoder = new TextEncoder();
-        const secretKey = await crypto.subtle.importKey("raw", encoder.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-        const secret = await crypto.subtle.sign("HMAC", secretKey, encoder.encode(env.BOT_TOKEN));
-        const validationKey = await crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-        const digest = new Uint8Array(await crypto.subtle.sign("HMAC", validationKey, encoder.encode(checkString)));
-        const calculatedHash = [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
-        if (calculatedHash !== suppliedHash.toLowerCase()) {
-          return Response.json({ ok: false, error: "Telegram signature check failed" }, { status: 401 });
-        }
-        const user = JSON.parse(userRaw) as { id?: unknown };
-        if (!Number.isSafeInteger(user.id) || typeof user.id !== "number" || !await isAuthorizedAdmin(env, user.id)) {
+        const userId = await verifyWebAppUser(body.initData, env.BOT_TOKEN);
+        if (!userId || !await isAuthorizedAdmin(env, userId)) {
           return Response.json({ ok: false, error: "این پنل فقط برای مدیران تأییدشده فعاله." }, { status: 403 });
         }
-        return Response.json({ ok: true, userId: user.id, role: user.id === OWNER_ID ? "owner" : "admin" }, {
+        return Response.json({ ok: true, userId, role: userId === OWNER_ID ? "owner" : "admin" }, {
           headers: { "cache-control": "no-store", "referrer-policy": "no-referrer" },
         });
       } catch {
