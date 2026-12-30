@@ -2286,8 +2286,8 @@ export class UserSession extends DurableObject<Env> {
     const buttons: MenuButton[][] = [
       [menuButton("🧩 ساخت پک ایموجی", "newpack", "success"), menuButton("📥 دانلود پک", "getpack", "primary")],
       [menuButton("🔗 ادغام پک منبع", "mergepack", "primary"), menuButton("🎞 دریافت فایل TGS", "getsticker", "primary")],
-      [menuButton("🎭 تبدیل پک به استیکر", "convertpack", "primary"), menuButton("🔎 تحلیل فایل TGS", "analyzetgs", "primary"),
-       [menuButton("🖼 تبدیل PNG به SVG", "png2svg", "primary")]],
+       [menuButton("🎭 تبدیل پک به استیکر", "convertpack", "primary"), menuButton("🔎 تحلیل فایل TGS", "analyzetgs", "primary")],
+       [menuButton("🖼 تبدیل PNG به SVG", "png2svg", "primary")],
       [menuButton("🗂 پک‌های من", "mypacks", "primary"), menuButton("📊 آمار من", "stats", "primary")],
       [menuButton("📈 وضعیت عملیات", "status", "primary"), menuButton("✅ پایان ساخت پک", "done", "success")],
       [menuButton("❌ لغو عملیات", "cancel", "danger"), menuButton("❔ راهنما", "help", "primary")],
