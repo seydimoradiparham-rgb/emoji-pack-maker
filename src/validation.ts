@@ -168,7 +168,7 @@ export function parseStickerSelection(input: string, total: number): number[] | 
 
 /** Remove only the selected emoji fallback, tolerating Unicode presentation selectors. */
 export function stripMatchingEmojiFallback(value: string, expectedEmoji: string): string {
-  const normalize = (input: string) => input.normalize("NFC").replace(/[\\uFE0E\\uFE0F]/g, "");
+  const normalize = (input: string) => input.normalize("NFC").replace(/[\uFE0E\uFE0F]/g, "");
   const expected = normalize(expectedEmoji);
   if (!expected || !normalize(value).startsWith(expected)) return value;
   let offset = 0;
@@ -179,7 +179,7 @@ export function stripMatchingEmojiFallback(value: string, expectedEmoji: string)
   }
   // Presentation selectors may occur immediately after the visible glyph.
   while (value.codePointAt(offset) === 0xfe0e || value.codePointAt(offset) === 0xfe0f) offset += 1;
-  while (offset < value.length && /\\s/.test(value[offset])) offset += 1;
+  while (offset < value.length && /\s/.test(value[offset])) offset += 1;
   return value.slice(offset);
 }
 
