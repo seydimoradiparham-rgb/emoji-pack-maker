@@ -161,7 +161,24 @@ export function parseStickerSelection(input: string, total: number): number[] | 
   return result.size ? [...result].sort((a, b) => a - b) : null;
 }
 
-/** Remove the Unicode fallback prefix when a button already has a premium icon. */
+/** Remove the leading Unicode emoji fallback when a premium icon is rendered separately. */
 export function stripLeadingEmojiFallback(value: string): string {
-  return value.replace(/^[\\u{1F000}-\\u{1FAFF}\\u{2600}-\\u{27BF}\\u{1F1E6}-\\u{1F1FF}]\\uFE0F?\\s*/u, "");
+  const isEmoji = (point: number | undefined): point is number =>
+    point !== undefined && ((point >= 0x1f000 && point <= 0x1faff) ||
+      (point >= 0x2600 && point <= 0x27ff) ||
+      (point >= 0x1f1e6 && point <= 0x1f1ff));
+  let offset = 0;
+  let point = value.codePointAt(offset);
+  if (!isEmoji(point)) return value;
+  offset += point > 0xffff ? 2 : 1;
+  if (value.codePointAt(offset) === 0xfe0f) offset += 1;
+  while (value.codePointAt(offset) === 0x200d) {
+    offset += 1;
+    point = value.codePointAt(offset);
+    if (!isEmoji(point)) break;
+    offset += point > 0xffff ? 2 : 1;
+    if (value.codePointAt(offset) === 0xfe0f) offset += 1;
+  }
+  while (offset < value.length && /\s/.test(value[offset])) offset += 1;
+  return value.slice(offset);
 }
