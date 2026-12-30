@@ -513,6 +513,12 @@ export class UserSession extends DurableObject<Env> {
         return;
       }
       const action = callback.data.slice(7);
+      if (action === "studiohtml") {
+        await this.storage.put("awaitingStudioHtml", true);
+        await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id });
+        await this.send(userId, "📂 فایل HTML نسخهٔ جدید Emoji World Studio را به‌صورت Document بفرست. فقط مالک می‌تواند مینی‌اپ را جایگزین کند؛ حداکثر حجم ۵۱۲ کیلوبایت است. برای لغو، /cancel را بزن.");
+        return;
+      }
       if (action === "inline") {
         const catalog: Array<[string,string]> = [
           ["editor_home_messages","💬 پیام‌ها"],["editor_home_menus","⌨️ کیبورد معمولی"],["editor_home_inline","🔘 دکمه‌های Inline"],["editor_home_post","📣 پیش‌نویس پست"],
@@ -2380,7 +2386,7 @@ export class UserSession extends DurableObject<Env> {
         [menuButton("📡 انتخاب کانال", "choosechannel", "primary"), menuButton("🛡 مدیریت مدیران", "admins", "primary")],
         [menuButton("👥 کاربران مجاز", "users", "primary"), menuButton("✍️ ویرایش متن‌ها", "texts", "primary")],
         [menuButton("⚙️ راه‌اندازی بات", "setup", "success")],
-        [menuButton("🎨 باز کردن مینی‌اپ", "studio", "primary")],
+        [menuButton("🎨 باز کردن مینی‌اپ", "studio", "primary"), menuButton("📂 جایگزینی فایل Studio", "studiohtml", "success")],
         [menuButton("🎭 تبدیل ایموجی به استیکر", "tosticker", "primary")],
       ] : []),
     ];
