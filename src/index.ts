@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env, Session, TelegramStickerSet, TelegramUpdate } from "./types.ts";
-import { TelegramApiError, telegram } from "./telegram.ts";
+import { TelegramApiError, decorateTelegramFormData, telegram } from "./telegram.ts";
 import { analyzeTgsPayload, cleanCommand, isTgs, isValidUpdate, normalizeMenuLabel, parseStickerSelection, parseStickerSetName, safeTitle, stripLeadingEmojiFallback, isHtmlDocument, isAnimatedTgsSticker } from "./validation.ts";
 import { AccessControl, OWNER_ID } from "./access.ts";
 import { createTgsZip } from "./zip.ts";
@@ -372,6 +372,7 @@ export class UserSession extends DurableObject<Env> {
         form.set("chat_id",String(userId));
         form.set("document",new File([result.svg],"vectorized.svg",{type:"image/svg+xml"}));
         form.set("caption","🟢 بردارسازی واقعی انجام شد.\nابعاد: "+result.width+"×"+result.height+"\nحجم PNG: "+result.inputBytes.toLocaleString("en")+" بایت\nحجم SVG: "+result.outputBytes.toLocaleString("en")+" بایت");
+        await decorateTelegramFormData(this.env.BOT_TOKEN, form);
         const sent = await fetch("https://api.telegram.org/bot"+this.env.BOT_TOKEN+"/sendDocument",{method:"POST",body:form});
         const sentBody = await sent.json() as {ok?:boolean;description?:string};
         if (!sent.ok || !sentBody.ok) throw new Error(sentBody.description || "ارسال SVG ناموفق بود.");
