@@ -818,7 +818,9 @@ export class UserSession extends DurableObject<Env> {
         return;
       }
       const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
-      await access.fetch("https://access.internal/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorId: userId, patch: { channel } }) });
+      const saved = await access.fetch("https://access.internal/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorId: userId, patch: { channel, channel_title: channel } }) });
+      if (!saved.ok) { await this.send(userId, "🔴 ذخیره تنظیمات کانال انجام نشد. دوباره تلاش کن."); return; }
+      await this.storage.delete("postFlow");
       await this.send(userId, "🟢 کانال تأیید و ذخیره شد: " + channel);
       return;
     }
