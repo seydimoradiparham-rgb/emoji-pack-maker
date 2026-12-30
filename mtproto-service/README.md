@@ -6,7 +6,7 @@ This small Node service uses the same Telegram bot identity over MTProto and cre
 - `BOT_TOKEN`: the existing Emoji World bot token
 - `API_ID` and `API_HASH`: Telegram application credentials from the official developer portal
 - `MT_PROTO_SECRET`: a long random shared secret used only between the Worker and this service
-- `ALLOWED_CHANNELS`: optional comma-separated allow-list of channel usernames/IDs
+- `ALLOWED_CHANNELS`: required comma-separated allow-list of channel usernames/IDs; the service refuses to start without it and rejects every channel not listed
 - `PORT`: optional, defaults to 8080
 - `SESSION_STORAGE`: optional SQLite session path, defaults to `./data/emoji-world-mtproto`
 
