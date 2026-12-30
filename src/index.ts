@@ -1044,6 +1044,9 @@ export class UserSession extends DurableObject<Env> {
 
     if (command === "/cancel") {
       await this.storage.delete("pendingInput");
+      await this.storage.delete("pendingTgsFiles");
+      await this.storage.delete("awaitingAnalysis");
+      await this.storage.delete("awaitingStickerDownload");
       const current = await this.storage.get<Session>("session");
       if (current?.state === "processing") {
         await this.send(userId, "ساخت پک شروع شده و از این مرحله قابل لغو نیست.");
@@ -1068,6 +1071,11 @@ export class UserSession extends DurableObject<Env> {
         await this.send(userId, `پک در حال ساخته: ${Math.min(current.nextIndex, current.stickers.length)}/${current.stickers.length}`);
       } else if (current?.state === "extracting") {
         await this.send(userId, `استخراج پک: ${current.nextIndex}/${current.stickers.length} | ناموفق: ${current.failed}`);
+      } else if (current?.state === "awaiting_extract_selection") {
+        await this.send(userId, `پک «${current.title}» آماده انتخاب است. تعداد: ${current.stickers.length}. «همه» یا شماره ایموجی‌ها را بفرست.`);
+      } else if (current?.state === "awaiting_title") {
+        const pending = await this.storage.get<Array<unknown>>("pendingTgsFiles") ?? [];
+        await this.send(userId, `منتظر عنوان پک هستم. فایل‌های دریافت‌شده: ${pending.length}/200`);
       } else {
         await this.send(userId, "فعلاً عملیات فعالی نداری. برای شروع /newpack رو بزن.");
       }
