@@ -915,6 +915,22 @@ export class UserSession extends DurableObject<Env> {
       return;
     }
 
+    if (command === "/mypacks" || command === "/stats") {
+      const history = await this.storage.get<Array<{ title: string; name: string; link: string; count: number; createdAt: string }>>("packHistory") ?? [];
+      if (command === "/stats") {
+        const totalFiles = history.reduce((sum, pack) => sum + pack.count, 0);
+        await this.send(userId, "📊 آمار حساب تو\nپک‌های ساخته‌شده: " + history.length + "\nمجموع ایموجی‌های ثبت‌شده در تاریخچه: " + totalFiles);
+      } else if (!history.length) {
+        await this.send(userId, "هنوز پکی نساختی. برای شروع /newpack را بزن.");
+      } else {
+        const rows = history.slice(-10).reverse().map((pack, index) =>
+          (index + 1) + ". " + pack.title + "\n" + pack.count + " ایموجی\n" + pack.link
+        );
+        await this.send(userId, "🗂 آخرین پک‌های ساخته‌شده\n\n" + rows.join("\n\n"));
+      }
+      return;
+    }
+
     if (command === "/getpack" || command === "/extract") {
       const argument = text.slice(command.length).trim();
       const packName = parseStickerSetName(argument);
@@ -957,6 +973,8 @@ export class UserSession extends DurableObject<Env> {
         "/studio — بازکردن Studio و دریافت فایل TGS مستقیم در همین چت.",
         "/getpack LINK — استخراج فایل‌های TGS یک پک و ارسال جداگانه.",
         "/mergepack LINK — افزودن ایموجی‌های یک پک به پک در حال ساخت.",
+        "/mypacks — تاریخچه پک‌های ساخته‌شده.",
+        "/stats — آمار پک‌های حساب تو.",
         "برای دریافت فایل TGS یک ایموجی متحرک، خود استیکر را در چت بات بفرست.",
         "➕ ساخت پک ایموجی",
         "/newpack — شروع ساخت پک جدید؛ سپس نام پک را بفرست.",
@@ -1333,6 +1351,9 @@ export class UserSession extends DurableObject<Env> {
   ): Promise<void> {
     const succeeded = job.stickers.length - job.failed;
     const link = `https://t.me/addemoji/${job.setName}`;
+    const history = await this.storage.get<Array<{ title: string; name: string; link: string; count: number; createdAt: string }>>("packHistory") ?? [];
+    history.push({ title: job.title, name: job.setName, link, count: succeeded, createdAt: new Date().toISOString() });
+    await this.storage.put("packHistory", history.slice(-100));
     await this.send(userId,
       `پک ایموجی آماده شد! 🎉\n\nعنوان: ${job.title}\nموفق: ${succeeded}\nناموفق: ${job.failed}\n\nلینک پک:\n${link}`);
     await this.storage.put("session", { state: "idle" } satisfies Session);
