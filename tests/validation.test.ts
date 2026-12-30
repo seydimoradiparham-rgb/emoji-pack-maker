@@ -95,3 +95,28 @@ test("parseStickerSetName rejects unsafe or malformed names", () => {
   assert.equal(parseStickerSetName("bad name"), null);
   assert.equal(parseStickerSetName(""), null);
 });
+
+
+test("analyzeTgsPayload reads dimensions, frame rate, duration and layer count", async () => {
+  const { analyzeTgsPayload } = await import("../src/validation.ts");
+  const source = JSON.stringify({
+    v: "5.7.4", w: 512, h: 512, fr: 30, ip: 0, op: 60,
+    layers: [{ ty: 4 }, { ty: 4 }], assets: [{ id: "asset_0" }],
+  });
+  const compressed = new Blob([source]).stream().pipeThrough(new CompressionStream("gzip"));
+  const bytes = new Uint8Array(await new Response(compressed).arrayBuffer());
+  const result = await analyzeTgsPayload(bytes);
+  assert.deepEqual(result, {
+    width: 512, height: 512, frameRate: 30, frames: 60,
+    durationSeconds: 2, layers: 2, assets: 1, version: "5.7.4",
+  });
+});
+
+test("analyzeTgsPayload rejects invalid gzip and malformed animation metadata", async () => {
+  const { analyzeTgsPayload } = await import("../src/validation.ts");
+  await assert.rejects(() => analyzeTgsPayload(new Uint8Array([1, 2, 3])), /gzip header/);
+  const source = JSON.stringify({ w: 512, h: 512, fr: 0, ip: 0, op: 30, layers: [] });
+  const compressed = new Blob([source]).stream().pipeThrough(new CompressionStream("gzip"));
+  const bytes = new Uint8Array(await new Response(compressed).arrayBuffer());
+  await assert.rejects(() => analyzeTgsPayload(bytes), /metadata/);
+});
