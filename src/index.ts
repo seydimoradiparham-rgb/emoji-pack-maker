@@ -383,10 +383,70 @@ export class UserSession extends DurableObject<Env> {
         return;
       }
       const action = callback.data.slice(7);
+      if (action === "inline") {
+        const catalog: Array<[string,string]> = [
+          ["editor_home_messages","💬 پیام‌ها"],["editor_home_menus","⌨️ کیبورد معمولی"],["editor_home_inline","🔘 دکمه‌های Inline"],["editor_home_post","📣 پیش‌نویس پست"],
+          ["editor_pick_messages","📄 انتخاب پیام"],["editor_pick_menus","🧩 انتخاب دکمه"],["editor_edit_text","✏️ ویرایش متن"],["editor_choose_pack_emoji","🎨 انتخاب ایموجی از پک"],["editor_button_color","🌈 رنگ دکمه"],
+          ["admin_add","➕ افزودن مدیر"],["admin_remove","➖ حذف مدیر"],["admin_home","↩️ منوی اصلی"],
+          ["post_color_none","بدون رنگ"],["post_color_primary","آبی"],["post_color_success","سبز"],["post_color_danger","قرمز"],["post_add_button","➕ افزودن دکمه دیگر"],["post_done","✅ پایان و ذخیره"],
+          ["studio_open","🎨 باز کردن Emoji World Studio"],["admin_editor_open","🧩 باز کردن ویرایشگر حرفه‌ای"]
+        ];
+        const rows = catalog.map(([key,label]) => [{ key: "inline_catalog_" + key, text: label, callback_data: "editor:inpick:" + key }]);
+        rows.push([{ key: "editor_inline_back", text: "↩️ بازگشت", callback_data: "editor:home" }]);
+        await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id });
+        await this.sendInlineMessage(userId, "🔘 ویرایش دکمه‌های Inline\nهر دکمهٔ زیر را انتخاب کن تا متن، آیکون پریمیوم و رنگش را تغییر بدهی.", rows);
+        return;
+      }
+      if (action.startsWith("inpick:")) {
+        const key = action.slice("inpick:".length);
+        const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+        const response = await access.fetch("https://access.internal/config");
+        const data = await response.json() as { config?: Record<string, unknown> };
+        const config = data.config ?? {};
+        const current = typeof config["inline_text_" + key] === "string" && config["inline_text_" + key] ? String(config["inline_text_" + key]) : "متن پیش‌فرض کد";
+        const icon = typeof config["inline_emoji_" + key] === "string" && config["inline_emoji_" + key] ? "تنظیم شده" : "ندارد";
+        const style = typeof config["inline_style_" + key] === "string" && config["inline_style_" + key] ? String(config["inline_style_" + key]) : "پیش‌فرض";
+        await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id });
+        await this.sendInlineMessage(userId, "دکمه: " + key + "\nمتن فعلی: " + current + "\nآیکون NewsEmoji: " + icon + "\nرنگ: " + style + "\n\nکدام بخش را ویرایش می‌کنی؟", [
+          [{ key: "editor_edit_text", text: "✏️ ویرایش متن + ایموجی", callback_data: "editor:infield:text:" + key }],
+          [{ key: "editor_choose_pack_emoji", text: "🎨 انتخاب آیکون از پک NewsEmoji", callback_data: "editor:theme:inline:" + key }],
+          [{ key: "editor_button_color", text: "🌈 تغییر رنگ", callback_data: "editor:infield:style:" + key }],
+          [{ key: "editor_inline_back", text: "↩️ بازگشت", callback_data: "editor:inline" }],
+        ]);
+        return;
+      }
+      if (action.startsWith("infield:")) {
+        const [, field, key] = action.split(":");
+        if (!key || !["text","style"].includes(field)) { await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id, text: "گزینه نامعتبر است." }); return; }
+        await this.storage.put("editorState", { target: key, field: field === "text" ? "inline_text" : "inline_style" });
+        await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id });
+        await this.send(userId, field === "text" ? "متن جدید دکمه را بفرست. می‌توانی یک ایموجی سفارشی از پنل تلگرام داخل همان پیام بگذاری تا به‌عنوان آیکون جدا ذخیره شود." : "رنگ را بفرست: primary ، success ، danger یا none برای حذف رنگ.");
+        return;
+      }
+      if (action.startsWith("theme:")) {
+        const [, target, key, indexText] = action.split(":");
+        if ((target !== "menu" && target !== "inline") || !key) { await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id, text: "گزینه نامعتبر است." }); return; }
+        if (indexText === undefined) {
+          await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id });
+          await this.sendNewsEmojiPicker(userId, target, key);
+          return;
+        }
+        const index = Number(indexText);
+        const items = await this.getNewsEmojiItems().catch(() => []);
+        const selected = Number.isInteger(index) && index >= 0 ? items[index] : undefined;
+        if (!selected) { await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id, text: "این ایموجی در پک پیدا نشد." }); return; }
+        const prefix = target === "menu" ? "emoji_menu_" : "inline_emoji_";
+        const fallbackPrefix = target === "menu" ? "emoji_menu_fallback_" : "inline_emoji_fallback_";
+        const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+        const saved = await access.fetch("https://access.internal/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorId: OWNER_ID, patch: { [prefix + key]: selected.id, [fallbackPrefix + key]: selected.emoji } }) });
+        await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id, text: saved.ok ? "آیکون از NewsEmoji ذخیره شد." : "ذخیره‌سازی ناموفق بود." });
+        await this.send(userId, saved.ok ? "🟢 ایموجی انتخاب‌شده از پک NewsEmoji برای «" + key + "» ذخیره شد." : "🔴 ایموجی ذخیره نشد.");
+        return;
+      }
       if (action === "home") {
         await this.storage.delete("editorState");
         await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id });
-        await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "🧩 ویرایشگر حرفه‌ای\nاز کدام بخش می‌خواهی شروع کنی؟", reply_markup: { inline_keyboard: [[{ text: "💬 پیام‌ها", callback_data: "editor:messages" }], [{ text: "⌨️ دکمه‌های منو", callback_data: "editor:menus" }], [{ text: "📣 پیش‌نویس پست کانال", callback_data: "editor:post" }]] } }); return;
+        await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: userId, text: "🧩 ویرایشگر حرفه‌ای\nاز کدام بخش می‌خواهی شروع کنی؟", reply_markup: { inline_keyboard: [[{ text: "💬 پیام‌ها", callback_data: "editor:messages" }], [{ text: "⌨️ دکمه‌های منو", callback_data: "editor:menus" }], [{ text: "🔘 دکمه‌های Inline", callback_data: "editor:inline" }], [{ text: "📣 پیش‌نویس پست کانال", callback_data: "editor:post" }]] } }); return;
       }
       if (action === "messages" || action === "menus" || action === "post") {
         const rows: Array<[string,string]> = action === "messages" ? [["welcome","👋 خوش‌آمدگویی"],["ask_title","🏷 درخواست نام پک"],["invalid_title","⚠️ عنوان نامعتبر"],["collecting","📥 راهنمای دریافت فایل"],["idle_prompt","💡 پیام حالت عادی"]] : action === "menus" ? [["newpack","🧩 ساخت پک"],["getpack","📥 دانلود پک"],["mergepack","🔗 ادغام پک"],["getsticker","🎞 دریافت TGS"],["analyzetgs","🔎 تحلیل TGS"],["convertpack","🎭 تبدیل پک به استیکر"],["mypacks","🗂 پک‌های من"],["stats","📊 آمار"],["status","📈 وضعیت"],["done","✅ پایان ساخت"],["cancel","❌ لغو"],["help","❔ راهنما"]] : [["post","📝 متن پست"]];
@@ -402,7 +462,7 @@ export class UserSession extends DurableObject<Env> {
         const fallback:Record<string,string> = {welcome:"✨ به Emoji World خوش اومدی!\n\nاز دکمه‌های منو برای شروع استفاده کن.",ask_title:"اسم پک رو بفرست. عنوان باید بین ۱ تا ۶۴ کاراکتر باشه.",invalid_title:"عنوان نامعتبره؛ یک عنوان ۱ تا ۶۴ کاراکتری بفرست.",collecting:"حالا فایل‌های TGS رو بفرست؛ برای پایان از دکمه «پایان ساخت پک» استفاده کن.",idle_prompt:"برای شروع از دکمه‌های منوی پایین استفاده کن.",newpack:"🧩 ساخت پک ایموجی",getpack:"📥 دانلود پک",mergepack:"🔗 ادغام پک منبع",getsticker:"🎞 دریافت فایل TGS",analyzetgs:"🔎 تحلیل فایل TGS",convertpack:"🎭 تبدیل پک ایموجی به استیکر",mypacks:"🗂 پک‌های من",stats:"📊 آمار من",status:"📈 وضعیت عملیات",done:"✅ پایان ساخت پک",cancel:"❌ لغو عملیات",help:"❔ راهنما"};
         const current = typeof config[textKey] === "string" && config[textKey] ? String(config[textKey]) : fallback[key]; const emoji = typeof config[emojiKey] === "string" && config[emojiKey] ? String(config[emojiKey]) : "تنظیم نشده"; const style = typeof config["menu_style_" + key] === "string" ? String(config["menu_style_" + key]) : "primary";
         await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id});
-        await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"نسخه فعلی:\n\n"+current+(menu ? "\nرنگ دکمه: "+style : "")+"\n\nمتن را همراه ایموجی(های) سفارشی پریمیوم در یک پیام بفرست. ایموجی را مستقیماً از پنل ایموجی تلگرام انتخاب کن؛ نیازی به شناسه نیست.",reply_markup:{inline_keyboard:[[ {text:"✏️ ویرایش متن + ایموجی",callback_data:"editor:field:"+(menu?"menu_label:":"message_text:")+key} ],...(menu ? [[{text:"🎨 رنگ دکمه",callback_data:"editor:field:menu_style:"+key}]] : []),[{text:"↩️ برگشت",callback_data:"editor:"+group}]]}}); return;
+        await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"نسخه فعلی:\n\n"+current+(menu ? "\nرنگ دکمه: "+style : "")+"\n\nمتن را همراه ایموجی(های) سفارشی پریمیوم در یک پیام بفرست. ایموجی را مستقیماً از پنل ایموجی تلگرام انتخاب کن؛ نیازی به شناسه نیست.",reply_markup:{inline_keyboard:[[ {text:"✏️ ویرایش متن + ایموجی",callback_data:"editor:field:"+(menu?"menu_label:":"message_text:")+key} ],...(menu ? [[{text:"🎨 انتخاب آیکون از پک NewsEmoji",callback_data:"editor:theme:menu:"+key}],[{text:"🌈 رنگ دکمه",callback_data:"editor:field:menu_style:"+key}]] : []),[{text:"↩️ برگشت",callback_data:"editor:"+group}]]}}); return;
       }
       if (action.startsWith("field:")) { const [,field,key] = action.split(":"); await this.storage.put("editorState",{target:key,field}); const prompts:Record<string,string>={message_text:"متن جدید را در پیام بعدی بفرست.",message_emoji:"شناسه ایموجی سفارشی را بفرست؛ برای حذف «حذف» را بفرست.",menu_label:"عنوان جدید دکمه را بفرست.",menu_emoji:"شناسه ایموجی سفارشی را بفرست؛ برای حذف «حذف» را بفرست.",menu_style:"یکی از این رنگ‌ها را بفرست: primary ، success یا danger."}; await telegram(this.env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id}); await this.send(userId,prompts[field] ?? "مقدار جدید را بفرست."); return; }
       await telegram(this.env.BOT_TOKEN, "answerCallbackQuery", { callback_query_id: callback.id }); return;
@@ -546,7 +606,7 @@ export class UserSession extends DurableObject<Env> {
     } else if (pendingInput && command && command !== "/" + pendingInput.kind) {
       await this.storage.delete("pendingInput");
     }
-    if (userId === OWNER_ID && command === "/editor") { await this.storage.delete("editorState"); await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"🧩 ویرایشگر حرفه‌ای\nنسخه فعلی هر بخش را می‌بینی و فقط همان قسمت را تغییر می‌دهی.",reply_markup:{inline_keyboard:[[ {text:"💬 پیام‌های بات",callback_data:"editor:messages"} ],[{text:"⌨️ دکمه‌های منو",callback_data:"editor:menus"}],[{text:"📣 پیش‌نویس پست کانال",callback_data:"editor:post"}]]}}); return; }
+    if (userId === OWNER_ID && command === "/editor") { await this.storage.delete("editorState"); await telegram(this.env.BOT_TOKEN,"sendMessage",{chat_id:userId,text:"🧩 ویرایشگر حرفه‌ای\nنسخه فعلی هر بخش را می‌بینی و فقط همان قسمت را تغییر می‌دهی.",reply_markup:{inline_keyboard:[[ {text:"💬 پیام‌های بات",callback_data:"editor:messages"} ],[{text:"⌨️ کیبورد معمولی",callback_data:"editor:menus"}],[{text:"🔘 دکمه‌های Inline",callback_data:"editor:inline"}],[{text:"📣 پیش‌نویس پست کانال",callback_data:"editor:post"}]]}}); return; }
     const editorState = await this.storage.get<{target:string;field:string}>("editorState");
     const postFlow = userId === OWNER_ID ? await this.storage.get<{step:string;text:string;entities?:Array<{type:string;offset:number;length:number;custom_emoji_id?:string}>;buttons:Array<{text:string;url:string;icon_custom_emoji_id?:string;style?:string;fallbackEmoji?:string}>;style?:string;label?:string;emojiId?:string;emojiFallback?:string}>("postFlow") : undefined;
     if (userId === OWNER_ID && postFlow && text && !command) {
@@ -620,6 +680,18 @@ export class UserSession extends DurableObject<Env> {
       } else {
         const menu = editorState.field.startsWith("menu_"); const key = editorState.target; const patch:Record<string,unknown>={};
         if (editorState.field === "message_text") { patch["text_"+key] = rawText.slice(0,3500); patch["entities_"+key] = customEntities; }
+        if (editorState.field === "inline_text") {
+          let label = rawText;
+          for (const entity of [...customEntities].sort((a,b) => b.offset - a.offset)) label = label.slice(0, entity.offset) + label.slice(entity.offset + entity.length);
+          patch["inline_text_" + key] = label.trim().slice(0,64);
+          patch["inline_emoji_" + key] = customEntities[0]?.custom_emoji_id ?? "";
+          patch["inline_emoji_fallback_" + key] = customEntities[0] ? rawText.slice(customEntities[0].offset, customEntities[0].offset + customEntities[0].length) : "";
+        }
+        if (editorState.field === "inline_style") {
+          const selectedStyle = rawText.trim();
+          if (!["primary","success","danger","none"].includes(selectedStyle)) { await this.send(userId,"رنگ معتبر نیست؛ primary یا success یا danger یا none را بفرست."); return; }
+          patch["inline_style_" + key] = selectedStyle === "none" ? "" : selectedStyle;
+        }
         if (editorState.field === "menu_label") {
           // A premium emoji used as the button icon must not also remain as
           // its ordinary Unicode fallback inside the button label.
@@ -706,7 +778,7 @@ export class UserSession extends DurableObject<Env> {
       }
       lines.push("", "⌨️ دکمه‌های منو:");
       for (const [key,label] of menuKeys) lines.push("• " + label + " — " + (typeof config["menu_text_" + key] === "string" ? "سفارشی" : "پیش‌فرض") + " (" + key + ")");
-      lines.push("", "برای ویرایش متن و ایموجی با هم /editor را باز کن. برای هر کلید متنی ذخیره‌شده نیز /edittext KEY را بزن. دستورهای /editmessage و /editmenu برای ویرایش سریع فعال‌اند.");
+      lines.push("", "برای ویرایش پیام‌ها، کیبورد معمولی و دکمه‌های Inline از /editor استفاده کن. هر بخش متن و ایموجی خودش را نگه می‌دارد.");
       await this.send(userId, lines.join("\n"));
       return;
     }
@@ -1888,6 +1960,90 @@ export class UserSession extends DurableObject<Env> {
     }
   }
 
+  private async buildInlineKeyboard(rows: Array<Array<{ key: string; text: string; fallbackText?: string; [key: string]: any }>>): Promise<{ primary: { inline_keyboard: Array<Array<Record<string, unknown>>> }; fallback: { inline_keyboard: Array<Array<Record<string, unknown>>> } }> {
+    let config: Record<string, unknown> = {};
+    try {
+      const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+      const response = await access.fetch("https://access.internal/config");
+      const data = await response.json() as { config?: Record<string, unknown> };
+      config = data.config ?? {};
+    } catch {
+      // Built-in labels remain usable if config storage is temporarily unavailable.
+    }
+    const primaryRows: Array<Array<Record<string, unknown>>> = [];
+    const fallbackRows: Array<Array<Record<string, unknown>>> = [];
+    for (const row of rows) {
+      const primaryRow: Array<Record<string, unknown>> = [];
+      const fallbackRow: Array<Record<string, unknown>> = [];
+      for (const spec of row) {
+        const { key, text, fallbackText, icon_custom_emoji_id: suppliedIcon, style: suppliedStyle, ...action } = spec;
+        const configuredText = config["inline_text_" + key];
+        const label = typeof configuredText === "string" && configuredText.length ? configuredText : text;
+        const configuredIcon = config["inline_emoji_" + key];
+        const iconId = typeof configuredIcon === "string" && configuredIcon ? configuredIcon : (typeof suppliedIcon === "string" ? suppliedIcon : "");
+        const savedFallback = config["inline_emoji_fallback_" + key];
+        const fallbackIcon = typeof savedFallback === "string" && savedFallback ? savedFallback : "";
+        const configuredStyle = config["inline_style_" + key];
+        const candidateStyle = typeof configuredStyle === "string" ? configuredStyle : suppliedStyle;
+        const style = typeof candidateStyle === "string" && ["primary", "success", "danger"].includes(candidateStyle) ? candidateStyle : "";
+        primaryRow.push({ ...action, text: label, ...(iconId ? { icon_custom_emoji_id: iconId } : {}), ...(style ? { style } : {}) });
+        const plainText = typeof fallbackText === "string" ? fallbackText : (fallbackIcon ? fallbackIcon + " " + label : label);
+        fallbackRow.push({ ...action, text: plainText, ...(style ? { style } : {}) });
+      }
+      primaryRows.push(primaryRow);
+      fallbackRows.push(fallbackRow);
+    }
+    return { primary: { inline_keyboard: primaryRows }, fallback: { inline_keyboard: fallbackRows } };
+  }
+
+  private async sendInlineMessage(chatId: number, text: string, rows: Array<Array<{ key: string; text: string; fallbackText?: string; [key: string]: any }>>, extra: Record<string, unknown> = {}): Promise<void> {
+    const keyboards = await this.buildInlineKeyboard(rows);
+    try {
+      await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: chatId, text, ...extra, reply_markup: keyboards.primary });
+    } catch (error) {
+      console.error("Emoji World inline keyboard fallback", error);
+      await telegram(this.env.BOT_TOKEN, "sendMessage", { chat_id: chatId, text, ...extra, reply_markup: keyboards.fallback });
+    }
+  }
+
+  private async getNewsEmojiItems(): Promise<Array<{ id: string; emoji: string }>> {
+    const cached = await this.storage.get<{ items?: Array<{ id: string; emoji: string }> }>("themePack");
+    if (cached?.items?.length) return cached.items;
+    const set = await telegram<TelegramStickerSet>(this.env.BOT_TOKEN, "getStickerSet", { name: "NewsEmoji" });
+    const items = (set.stickers ?? [])
+      .filter(item => item.type === "custom_emoji" && item.custom_emoji_id)
+      .map(item => ({ id: item.custom_emoji_id!, emoji: item.emoji || "✨" }));
+    if (items.length) {
+      await this.storage.put("themePack", { name: set.name, title: set.title, items, ids: items.map(item => item.id), loadedAt: Date.now() });
+    }
+    return items;
+  }
+
+  private async sendNewsEmojiPicker(chatId: number, target: "menu" | "inline", key: string): Promise<void> {
+    let items: Array<{ id: string; emoji: string }> = [];
+    try { items = await this.getNewsEmojiItems(); } catch (error) {
+      await this.send(chatId, "🔴 دریافت پک NewsEmoji از تلگرام ناموفق بود. " + (error instanceof Error ? error.message : "خطای نامشخص"));
+      return;
+    }
+    if (!items.length) { await this.send(chatId, "در پک NewsEmoji ایموجی سفارشی پیدا نشد."); return; }
+    const rows: Array<Array<{ key: string; text: string; fallbackText: string; icon_custom_emoji_id: string; callback_data: string }>> = [];
+    for (let i = 0; i < items.length && i < 100; i += 2) {
+      const row = items.slice(i, i + 2).map((item, offset) => {
+        const index = i + offset;
+        return {
+          key: "picker_" + target + "_" + key + "_" + index,
+          text: String(index + 1) + " " + item.emoji,
+          fallbackText: String(index + 1) + " " + item.emoji,
+          icon_custom_emoji_id: item.id,
+          callback_data: "editor:theme:" + target + ":" + key + ":" + index,
+        };
+      });
+      rows.push(row);
+    }
+    rows.push([{ key: "picker_cancel", text: "↩️ بازگشت", callback_data: target === "menu" ? "editor:menus" : "editor:inline" }]);
+    await this.sendInlineMessage(chatId, "🎨 یک ایموجی از پک NewsEmoji انتخاب کن:", rows);
+  }
+
   private async sendHomeMenu(chatId: number): Promise<void> {
     const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
     const response = await access.fetch("https://access.internal/config");
@@ -1907,19 +2063,24 @@ export class UserSession extends DurableObject<Env> {
         const patch: Record<string, string> = {};
         for (let i = 0; i < keys.length; i++) {
           const glyph = fallbacks[i];
-          const match = items.find(item => item.emoji === glyph) ?? items[i % items.length];
-          if (match.custom_emoji_id) patch["emoji_menu_" + keys[i]] = match.custom_emoji_id;
+          // Only auto-assign an exact matching symbol; never place an unrelated
+          // emoji from the supplied pack on an arbitrary menu action.
+          const match = items.find(item => item.emoji === glyph);
+          if (match?.custom_emoji_id) patch["emoji_menu_" + keys[i]] = match.custom_emoji_id;
           patch["emoji_menu_fallback_" + keys[i]] = glyph;
         }
-        await access.fetch("https://access.internal/config", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ actorId: OWNER_ID, patch }),
-        });
-        Object.assign(config, patch);
+        if (Object.keys(patch).length) {
+          await access.fetch("https://access.internal/config", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ actorId: OWNER_ID, patch }),
+          });
+          Object.assign(config, patch);
+        }
         await this.storage.put("themePack", {
           name: set.name,
           title: set.title,
+          items: items.map(item => ({ id: item.custom_emoji_id!, emoji: item.emoji || "✨" })),
           ids: items.map(item => item.custom_emoji_id),
           loadedAt: Date.now(),
         });
