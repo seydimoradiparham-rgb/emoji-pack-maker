@@ -671,10 +671,35 @@ export class UserSession extends DurableObject<Env> {
       const menuKeys: Array<[string,string]> = [["newpack","ساخت پک"],["getpack","دانلود پک"],["mergepack","ادغام پک"],["getsticker","دریافت TGS"],["analyzetgs","تحلیل TGS"],["convertpack","تبدیل پک"],["mypacks","پک‌های من"],["stats","آمار"],["status","وضعیت"],["done","پایان ساخت"],["cancel","لغو"],["help","راهنما"]];
       const lines = ["✍️ فهرست موارد قابل ویرایش","","💬 پیام‌ها:"];
       for (const [key,label] of messageKeys) lines.push("• " + label + " — " + (typeof config["text_" + key] === "string" ? "سفارشی" : "پیش‌فرض") + " (" + key + ")");
+      const savedTextKeys = Object.keys(config).filter((key) => key.startsWith("text_")).map((key) => key.slice(5)).filter((key) => !messageKeys.some(([known]) => known === key)).sort();
+      if (savedTextKeys.length) {
+        lines.push("", "🧰 متن‌های سفارشی دیگر:");
+        for (const key of savedTextKeys) lines.push("• " + key + " — /edittext " + key);
+      }
       lines.push("", "⌨️ دکمه‌های منو:");
       for (const [key,label] of menuKeys) lines.push("• " + label + " — " + (typeof config["menu_text_" + key] === "string" ? "سفارشی" : "پیش‌فرض") + " (" + key + ")");
       lines.push("", "برای ویرایش متن و ایموجی با هم /editor را باز کن. دستورهای /editmessage و /editmenu نیز برای ویرایش سریع فعال‌اند.");
       await this.send(userId, lines.join("\n"));
+      return;
+    }
+
+    if (command === "/edittext") {
+      if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
+      const key = text.split(/\\s+/)[1]?.trim() ?? "";
+      if (!/^[a-z0-9_]{2,48}$/.test(key)) {
+        await this.send(userId, "فرمت: /edittext KEY\nبرای دیدن کلیدهای ذخیره‌شده /texts را بزن.");
+        return;
+      }
+      const access = this.env.ACCESS.get(this.env.ACCESS.idFromName("global"));
+      const response = await access.fetch("https://access.internal/config");
+      const data = await response.json() as { config?: Record<string, unknown> };
+      const current = data.config?.["text_" + key];
+      if (typeof current !== "string") {
+        await this.send(userId, "🔴 کلید متنی «" + key + "» پیدا نشد. ابتدا /texts را بررسی کن.");
+        return;
+      }
+      await this.storage.put("editorState", { target: key, field: "message_text" });
+      await this.send(userId, "نسخه فعلی «" + key + "»:\n\n" + current + "\n\nمتن جدید را بفرست. ایموجی‌های سفارشی را مستقیم داخل پیام قرار بده تا همراه متن ذخیره شوند.");
       return;
     }
 
