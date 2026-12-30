@@ -32,6 +32,13 @@ async function verifyWebAppUser(initData: string, token: string): Promise<number
   } catch { return null; }
 }
 
+async function isAuthorizedAdmin(env: Env, userId: number): Promise<boolean> {
+  const access = env.ACCESS.get(env.ACCESS.idFromName("global"));
+  const response = await access.fetch("https://access.internal/admin-check?userId=" + userId);
+  if (!response.ok) return false;
+  const result = await response.json() as { admin?: boolean };
+  return result.admin === true;
+}
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -53,7 +60,9 @@ export default {
         const raw = await request.text();
         if (raw.length > 16_384) return Response.json({ ok: false }, { status: 413 });
         const body = JSON.parse(raw) as { initData?: unknown };
-        if (typeof body.initData !== "string" || await verifyWebAppUser(body.initData, env.BOT_TOKEN) !== OWNER_ID) {
+        if (typeof body.initData !== "string") return new Response("Forbidden", { status: 403 });
+        const adminId = await verifyWebAppUser(body.initData, env.BOT_TOKEN);
+        if (!adminId || !await isAuthorizedAdmin(env, adminId)) {
           return new Response("Forbidden", { status: 403 });
         }
         const access = env.ACCESS.get(env.ACCESS.idFromName("global"));
@@ -103,10 +112,10 @@ export default {
           return Response.json({ ok: false, error: "Telegram signature check failed" }, { status: 401 });
         }
         const user = JSON.parse(userRaw) as { id?: unknown };
-        if (!Number.isSafeInteger(user.id) || user.id !== OWNER_ID) {
-          return Response.json({ ok: false, error: "این پنل فقط برای مالک فعاله." }, { status: 403 });
+        if (!Number.isSafeInteger(user.id) || typeof user.id !== "number" || !await isAuthorizedAdmin(env, user.id)) {
+          return Response.json({ ok: false, error: "این پنل فقط برای مدیران تأییدشده فعاله." }, { status: 403 });
         }
-        return Response.json({ ok: true, userId: OWNER_ID, role: "owner" }, {
+        return Response.json({ ok: true, userId: user.id, role: user.id === OWNER_ID ? "owner" : "admin" }, {
           headers: { "cache-control": "no-store", "referrer-policy": "no-referrer" },
         });
       } catch {
@@ -168,10 +177,7 @@ document.getElementById('f').addEventListener('submit',async e=>{e.preventDefaul
         }
         const userId = await verifyWebAppUser(initData, env.BOT_TOKEN);
         if (!userId) return Response.json({ ok: false, error: "Telegram session is invalid or expired" }, { status: 401 });
-        const access = env.ACCESS.get(env.ACCESS.idFromName("global"));
-        const permission = await access.fetch("https://access.internal/check?userId=" + userId);
-        const accessResult = await permission.json() as { allowed?: boolean };
-        if (!accessResult.allowed) return Response.json({ ok: false, error: "Bot access is not enabled for this account" }, { status: 403 });
+        if (!await isAuthorizedAdmin(env, userId)) return Response.json({ ok: false, error: "Mini App access is limited to approved admins" }, { status: 403 });
         if (upload.size < 3 || upload.size > 64 * 1024 || !upload.name.toLowerCase().endsWith(".tgs")) {
           return Response.json({ ok: false, error: "Only TGS files up to 64 KiB are accepted" }, { status: 400 });
         }
@@ -407,7 +413,7 @@ export class UserSession extends DurableObject<Env> {
     }
     if (!message?.from || message.chat.type !== "private") return;
 
-    if (message.document && userId === OWNER_ID && await this.storage.get<boolean>("awaitingStudioHtml")) {
+    if (message.document && userId && await isAuthorizedAdmin(this.env, userId) && await this.storage.get<boolean>("awaitingStudioHtml")) {
       await this.storage.delete("awaitingStudioHtml");
       const name = (message.document.file_name ?? "").toLowerCase();
       if (!name.endsWith(".html") && !name.endsWith(".htm")) {
@@ -965,7 +971,7 @@ export class UserSession extends DurableObject<Env> {
 
 
     if (command === "/setstudiohtml") {
-      if (userId !== OWNER_ID) { await this.send(userId, "⛔ فقط مالک بات."); return; }
+      if (!await isAuthorizedAdmin(this.env, userId)) { await this.send(userId, "⛔ فقط مدیران تأییدشده."); return; }
       await this.storage.put("awaitingStudioHtml", true);
       await this.send(userId, "فایل HTML مینی‌اپ را به‌صورت Document بفرست. فقط فایل HTML تا ۵۱۲ کیلوبایت پذیرفته می‌شود. فایل جدید جایگزین نسخه فعلی خواهد شد.");
       return;
