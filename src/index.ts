@@ -1893,6 +1893,27 @@ export class UserSession extends DurableObject<Env> {
       await this.sendConfigured(userId,"ask_title","فایل TGS دریافت شد ✅\nاسم پک را بفرست تا این فایل و فایل‌های بعدی را داخل همان پک قرار بدهم.");
       return;
     }
+    if (await this.storage.get<boolean>("awaitingStickerDownload") && (message.entities ?? []).some(entity => entity.type === "custom_emoji" && typeof entity.custom_emoji_id === "string")) {
+      await this.storage.delete("awaitingStickerDownload");
+      const customEmojiId = (message.entities ?? []).find(entity => entity.type === "custom_emoji" && typeof entity.custom_emoji_id === "string")?.custom_emoji_id;
+      try {
+        if (!customEmojiId) throw new Error("شناسه ایموجی سفارشی دریافت نشد.");
+        const stickers = await telegram<Array<{file_id:string;is_animated?:boolean;is_video?:boolean;emoji?:string}>>(this.env.BOT_TOKEN,"getCustomEmojiStickers",{custom_emoji_ids:[customEmojiId]});
+        const source = stickers[0];
+        if (!source || source.is_video || source.is_animated === false) throw new Error("این ایموجی فایل TGS متحرک ندارد.");
+        const file = await telegram<{file_path?:string}>(this.env.BOT_TOKEN,"getFile",{file_id:source.file_id});
+        if (!file.file_path) throw new Error("مسیر فایل TGS از تلگرام دریافت نشد.");
+        const response = await fetch(`https://api.telegram.org/file/bot${this.env.BOT_TOKEN}/${file.file_path}`);
+        if (!response.ok) throw new Error("دانلود فایل TGS از تلگرام ناموفق بود.");
+        const bytes = await response.arrayBuffer();
+        const header = new Uint8Array(bytes.slice(0,2));
+        if (bytes.byteLength < 3 || bytes.byteLength > 64*1024 || header[0] !== 0x1f || header[1] !== 0x8b) throw new Error("این ایموجی TGS معتبر نیست یا از محدودیت حجم بیشتر است.");
+        await sendSingleTgsWithZip(this.env.BOT_TOKEN,userId,bytes,"emoji.tgs");
+      } catch(error) {
+        await this.send(userId,"🔴 دریافت TGS ایموجی ناموفق بود.\\n"+(error instanceof Error?error.message:"خطای نامشخص"));
+      }
+      return;
+    }
     if (message.sticker && isAnimatedTgsSticker(message.sticker)) {
       try {
         const file = await telegram<{ file_path?: string }>(this.env.BOT_TOKEN, "getFile", { file_id: message.sticker.file_id });
