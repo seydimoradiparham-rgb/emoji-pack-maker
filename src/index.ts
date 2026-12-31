@@ -1465,8 +1465,9 @@ export class UserSession extends DurableObject<Env> {
     }
 
     if (command === "/getsticker") {
-      await this.storage.put("awaitingStickerDownload", true);
-      await this.send(userId, "🎞 یک استیکر متحرک بفرست تا فایل TGS اصلی آن را جداگانه دریافت کنی.");
+      await this.storage.put("collectingCustomEmojiPack", true);
+      await this.storage.put("pendingCustomEmojiIds", []);
+      await this.send(userId, "🎞 ایموجی‌های سفارشی متحرکی را که می‌خواهی داخل یک پک باشند بفرست. می‌توانی چند ایموجی را در یک پیام یا چند پیام بفرستی. وقتی تمام شد، دکمه «پایان ساخت پک» را بزن؛ بعد نام پک را می‌پرسم.");
       return;
     }
 
@@ -1696,6 +1697,8 @@ export class UserSession extends DurableObject<Env> {
       await this.storage.delete("pendingTgsFiles");
       await this.storage.delete("awaitingAnalysis");
       await this.storage.delete("awaitingStickerDownload");
+      await this.storage.delete("collectingCustomEmojiPack");
+      await this.storage.delete("pendingCustomEmojiIds");
       const current = await this.storage.get<Session>("session");
       if (current?.state === "processing") {
         await this.send(userId, "ساخت پک شروع شده و از این مرحله قابل لغو نیست.");
@@ -1732,6 +1735,28 @@ export class UserSession extends DurableObject<Env> {
     }
 
     if (command === "/done") {
+      if (await this.storage.get<boolean>("collectingCustomEmojiPack")) {
+        const ids = await this.storage.get<string[]>("pendingCustomEmojiIds") ?? [];
+        if (!ids.length) { await this.send(userId, "هنوز ایموجی سفارشی دریافت نکردم. اول یک یا چند ایموجی متحرک بفرست."); return; }
+        try {
+          const sources = await telegram<Array<{file_id:string;file_unique_id:string;is_animated?:boolean;is_video?:boolean;emoji?:string}>>(this.env.BOT_TOKEN,"getCustomEmojiStickers",{custom_emoji_ids:ids});
+          const pending: Array<{fileId:string;uniqueId:string;emoji:string;fileName:string}> = [];
+          for (const source of sources) {
+            if (!source || source.is_video || source.is_animated === false) continue;
+            if (pending.some(item => item.uniqueId === source.file_unique_id)) continue;
+            pending.push({fileId:source.file_id,uniqueId:source.file_unique_id,emoji:source.emoji || "😀",fileName:"emoji-"+String(pending.length+1).padStart(3,"0")+".tgs"});
+          }
+          if (!pending.length) throw new Error("از ایموجی‌های فرستاده‌شده فایل TGS متحرکی پیدا نشد.");
+          await this.storage.put("pendingTgsFiles",pending);
+          await this.storage.delete("collectingCustomEmojiPack");
+          await this.storage.delete("pendingCustomEmojiIds");
+          await this.storage.put("session",{state:"awaiting_title"} satisfies Session);
+          await this.send(userId,"✅ "+pending.length+" ایموجی متحرک دریافت شد و همگی برای یک پک آماده‌اند. حالا نام پک را بفرست.");
+        } catch(error) {
+          await this.send(userId,"🔴 آماده‌سازی ایموجی‌ها ناموفق بود. "+(error instanceof Error?error.message:"خطای نامشخص"));
+        }
+        return;
+      }
       const current = await this.storage.get<Session>("session");
       if (!current || current.state !== "collecting") {
         await this.send(userId, "اول با /newpack یک پک جدید بساز و فایل‌ها رو بفرست.");
@@ -1858,6 +1883,19 @@ export class UserSession extends DurableObject<Env> {
       return;
     }
 
+    if (await this.storage.get<boolean>("collectingCustomEmojiPack")) {
+      const ids = (message.entities ?? []).filter(entity => entity.type === "custom_emoji" && typeof entity.custom_emoji_id === "string").map(entity => entity.custom_emoji_id as string);
+      if (ids.length) {
+        const saved = await this.storage.get<string[]>("pendingCustomEmojiIds") ?? [];
+        const merged = [...saved];
+        for (const id of ids) if (!merged.includes(id) && merged.length < 200) merged.push(id);
+        await this.storage.put("pendingCustomEmojiIds",merged);
+        await this.send(userId,"📥 "+merged.length+"/200 ایموجی سفارشی ثبت شد. ایموجی‌های بعدی را هم بفرست یا برای ساخت یک پک، دکمه «پایان ساخت پک» را بزن.");
+      } else {
+        await this.send(userId,"لطفاً ایموجی سفارشی متحرک بفرست؛ می‌توانی چندتا را در یک پیام قرار بدهی.");
+      }
+      return;
+    }
     if ((!current || current.state === "idle") && isTgs(message)) {
       const incoming = isTgs(message)!;
       if (incoming.fileSize !== undefined && incoming.fileSize > 64 * 1024) { await this.send(userId, "فایل بیشتر از محدودیت ۶۴ کیلوبایت است."); return; }
