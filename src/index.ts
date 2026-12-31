@@ -9,6 +9,26 @@ import { vectorizePng } from "./vectorize.ts";
 
 export { AccessControl };
 
+async function sendCollectedTgsZip(botToken: string, chatId: number, stickers: Array<{fileId:string;fileName:string}>, archiveName: string): Promise<void> {
+  const entries: Array<{name:string;bytes:Uint8Array}> = [];
+  for (const sticker of stickers) {
+    const file = await telegram<{file_path?:string}>(botToken,"getFile",{file_id:sticker.fileId});
+    if (!file.file_path) throw new Error("مسیر یکی از فایل‌های TGS دریافت نشد.");
+    const response = await fetch(`https://api.telegram.org/file/bot${botToken}/${file.file_path}`);
+    if (!response.ok) throw new Error("دانلود یکی از فایل‌های TGS ناموفق بود.");
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.length < 3 || bytes.length > 64*1024 || bytes[0] !== 0x1f || bytes[1] !== 0x8b) throw new Error("یکی از فایل‌های دریافتی TGS معتبر نیست.");
+    entries.push({name:sticker.fileName,bytes});
+  }
+  const archive = createTgsZip(entries);
+  const form = new FormData();
+  form.set("chat_id",String(chatId));
+  form.set("document",new File([archive.slice().buffer as ArrayBuffer],archiveName+".zip",{type:"application/zip"}));
+  const sent = await fetch(`https://api.telegram.org/bot${botToken}/sendDocument`,{method:"POST",body:form});
+  const result = await sent.json() as {ok?:boolean;description?:string};
+  if (!sent.ok || !result.ok) throw new Error(result.description ?? "ارسال ZIP ناموفق بود.");
+}
+
 async function sendSingleTgsWithZip(botToken: string, chatId: number, bytes: ArrayBuffer, fileName: string): Promise<void> {
   const safeName = fileName.toLowerCase().endsWith(".tgs") ? fileName : "emoji.tgs";
   const raw = new Uint8Array(bytes);
@@ -1760,10 +1780,11 @@ export class UserSession extends DurableObject<Env> {
         await this.startStickerConversion(userId,current.title,stickers);
         return;
       }
-      const job: Session = { state: "extracting", packName: current.packName, stickers, nextIndex: 0, failed: 0, outputMode: zipMode ? "zip" : "individual" };
+      // Number-based selection is always delivered as one ZIP archive.
+      const job: Session = { state: "extracting", packName: current.packName, stickers, nextIndex: 0, failed: 0, outputMode: "zip" };
       await this.storage.put("ownerId", userId);
       await this.storage.put("session", job);
-      await this.send(userId, zipMode ? "📦 ساخت ZIP شروع شد.\\n" + stickers.length + " فایل TGS در یک آرشیو قرار می‌گیرند." : "📤 دانلود شروع شد.\\nانتخاب‌شده: " + stickers.length + " فایل TGS\\nهر فایل جداگانه ارسال می‌شود.");
+      await this.send(userId, "📦 ساخت ZIP شروع شد.\\n" + stickers.length + " فایل TGS انتخاب‌شده داخل یک آرشیو قرار می‌گیرند.");
       await this.storage.setAlarm(Date.now() + 100);
       return;
     }
@@ -1785,6 +1806,14 @@ export class UserSession extends DurableObject<Env> {
       const pending = await this.storage.get<Array<{fileId:string;uniqueId:string;emoji:string;fileName:string}>>("pendingTgsFiles") ?? [];
       await this.storage.delete("pendingTgsFiles");
       await this.storage.put("session", { state: "collecting", title, stickers: pending } satisfies Session);
+      if (pending.length > 1) {
+        try {
+          await sendCollectedTgsZip(this.env.BOT_TOKEN,userId,pending,title);
+          await this.send(userId,"📦 ZIP فایل‌های TGS ارسالی هم آماده شد؛ "+pending.length+" فایل اصلی داخل آرشیو قرار گرفت.");
+        } catch (error) {
+          await this.send(userId,"⚠️ پک ساخته می‌شود، اما ZIP فایل‌های ارسالی آماده نشد. "+(error instanceof Error?error.message:"خطای نامشخص"));
+        }
+      }
       await this.sendConfigured(userId, "collecting", "حالا فایل‌های TGS رو بفرست؛ می‌تونی در چند پیام ارسال کنی.\nحداقل ۱ و حداکثر ۲۰۰ فایل. وقتی تموم شد دکمه پایان ساخت پک را بزن.");
       if (pending.length) await this.send(userId, "از قبل " + pending.length + " فایل TGS دریافت شده و داخل پک قرار گرفتند.");
       if (await this.storage.get<boolean>("pendingMergeAfterTitle")) {
