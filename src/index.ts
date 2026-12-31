@@ -9,6 +9,22 @@ import { vectorizePng } from "./vectorize.ts";
 
 export { AccessControl };
 
+async function sendSingleTgsWithZip(botToken: string, chatId: number, bytes: ArrayBuffer, fileName: string): Promise<void> {
+  const safeName = fileName.toLowerCase().endsWith(".tgs") ? fileName : "emoji.tgs";
+  const raw = new Uint8Array(bytes);
+  const archive = createTgsZip([{ name: safeName, bytes: raw }]);
+  const sendDocument = async (name: string, payload: Blob, mime: string): Promise<void> => {
+    const form = new FormData();
+    form.set("chat_id", String(chatId));
+    form.set("document", new File([payload], name, { type: mime }));
+    const response = await fetch(`https://api.telegram.org/bot${botToken}/sendDocument`, { method: "POST", body: form });
+    const result = await response.json() as { ok?: boolean; description?: string };
+    if (!response.ok || !result.ok) throw new Error(result.description ?? "ارسال فایل ناموفق بود.");
+  };
+  await sendDocument(safeName, new Blob([raw], { type: "application/x-tgsticker" }), "application/x-tgsticker");
+  await sendDocument(safeName.replace(/\\.tgs$/i, "") + ".zip", new Blob([archive], { type: "application/zip" }), "application/zip");
+}
+
 async function isAuthorizedAdmin(env: Env, userId: number): Promise<boolean> {
   const access = env.ACCESS.get(env.ACCESS.idFromName("global"));
   const response = await access.fetch("https://access.internal/admin-check?userId=" + userId);
@@ -1839,10 +1855,7 @@ export class UserSession extends DurableObject<Env> {
           if (bytes.byteLength < 3 || bytes.byteLength > 64 * 1024) throw new Error("اندازه فایل خارج از محدوده TGS است.");
           const header = new Uint8Array(bytes.slice(0,2));
           if (header[0] !== 0x1f || header[1] !== 0x8b) throw new Error("فایل دریافتی TGS معتبر نیست.");
-          const form = new FormData(); form.set("chat_id",String(userId)); form.set("document",new File([bytes],"emoji.tgs",{type:"application/x-tgsticker"}));
-          const sent = await fetch(`https://api.telegram.org/bot${this.env.BOT_TOKEN}/sendDocument`,{method:"POST",body:form});
-          const result = await sent.json() as {ok?:boolean;description?:string};
-          if (!sent.ok || !result.ok) throw new Error(result.description ?? "ارسال فایل ناموفق بود.");
+          await sendSingleTgsWithZip(this.env.BOT_TOKEN, userId, bytes, incoming.fileName || "emoji.tgs");
         } catch(error) { await this.send(userId,"🔴 دریافت فایل TGS ناموفق بود.\n"+(error instanceof Error?error.message:"خطای نامشخص")); }
         return;
       }
@@ -1861,12 +1874,7 @@ export class UserSession extends DurableObject<Env> {
         if (bytes.byteLength < 3 || bytes.byteLength > 64 * 1024) throw new Error("اندازه فایل خارج از محدوده TGS است.");
         const header = new Uint8Array(bytes.slice(0, 2));
         if (header[0] !== 0x1f || header[1] !== 0x8b) throw new Error("فایل دریافتی TGS معتبر نیست.");
-        const form = new FormData();
-        form.set("chat_id", String(userId));
-        form.set("document", new File([bytes], "emoji.tgs", { type: "application/x-tgsticker" }));
-        const sent = await fetch(`https://api.telegram.org/bot${this.env.BOT_TOKEN}/sendDocument`, { method: "POST", body: form });
-        const result = await sent.json() as { ok?: boolean; description?: string };
-        if (!sent.ok || !result.ok) throw new Error(result.description ?? "ارسال فایل ناموفق بود.");
+        await sendSingleTgsWithZip(this.env.BOT_TOKEN, userId, bytes, "emoji.tgs");
         return;
       } catch (error) {
         await this.send(userId, "🔴 تبدیل استیکر متحرک به فایل TGS انجام نشد.\n" + (error instanceof Error ? error.message : "خطای نامشخص"));
